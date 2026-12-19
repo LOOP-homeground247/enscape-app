@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   }
 
   const parsed = validateSignup(body);
-  if ("error" in parsed) {
+  if (!parsed.ok) {
     return jsonError("VALIDATION_ERROR", parsed.error, 400);
   }
 
