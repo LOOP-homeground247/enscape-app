@@ -24,7 +24,9 @@ export function ReceiptHome() {
     if (!ready || !user) {
       return;
     }
-    listReceipts().then(setRecords);
+    listReceipts()
+      .then(setRecords)
+      .catch(() => setRecords([]));
   }, [ready, user]);
 
   const visible = useMemo(

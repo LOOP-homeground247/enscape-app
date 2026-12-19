@@ -279,13 +279,24 @@ export const expenseCategories: ExpenseCategory[] = [
   },
 ];
 
-export const accountPairs = expenseCategories.flatMap((category) =>
-  category.subs.map((sub) => ({
-    account: category.account,
-    sub: sub.name,
-    guide: sub.guide,
-  })),
-);
+let currentCategories = expenseCategories;
+
+function buildPairs(categories: ExpenseCategory[]) {
+  return categories.flatMap((category) =>
+    category.subs.map((sub) => ({
+      account: category.account,
+      sub: sub.name,
+      guide: sub.guide,
+    })),
+  );
+}
+
+export let accountPairs = buildPairs(currentCategories);
+
+export function replaceExpenseCategories(categories: ExpenseCategory[]) {
+  currentCategories = categories;
+  accountPairs = buildPairs(categories);
+}
 
 export function findGuide(account: string, sub: string) {
   return accountPairs.find((pair) => pair.account === account && pair.sub === sub)

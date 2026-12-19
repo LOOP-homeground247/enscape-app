@@ -26,6 +26,7 @@ export type ReceiptFile = {
   name: string;
   url: string;
   type: string;
+  file?: File;
 };
 
 export type Person = {

@@ -43,5 +43,6 @@ export function fileFromInput(file: File): ReceiptFile {
     name: file.name,
     url: URL.createObjectURL(file),
     type: file.type,
+    file,
   };
 }

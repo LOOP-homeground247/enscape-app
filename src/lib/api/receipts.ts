@@ -1,30 +1,90 @@
+import { apiFetch, ApiRequestError } from "@/lib/api/client";
+import { fetchMe } from "@/lib/api/auth";
 import {
-  expenseCategories,
-  localEmployees,
-  localProjects,
+  replaceExpenseCategories,
+  type ExpenseCategory,
 } from "@/lib/receipt/catalog";
-import {
-  calcNet,
-  issueList,
-  parseMoney,
-  receiptStatus,
-} from "@/lib/receipt/rules";
+import { calcNet } from "@/lib/receipt/rules";
 import type {
   ReceiptDraft,
+  ReceiptFile,
   RecognitionResult,
   SubmittedReceipt,
 } from "@/lib/receipt/types";
-import { fetchMe, readUserId } from "@/lib/api/auth";
 
-const STORAGE_KEY = "yeongsujjak.receipts.v1";
+type Employee = {
+  id: string;
+  name: string;
+  department: string;
+};
 
-function receiptStorageKey() {
-  const userId = readUserId();
-  return userId ? `${STORAGE_KEY}.${userId}` : STORAGE_KEY;
-}
+type Project = {
+  id: string;
+  name: string;
+};
+
+type ApiExpenseSub = {
+  name: string;
+  easy: string;
+  short: string;
+  mean: string;
+  examples: string[];
+  caution: string;
+  keywords: string[];
+};
+
+type ApiExpenseCategory = {
+  account: string;
+  subs: ApiExpenseSub[];
+};
+
+type ReceiptSubmitResponse = {
+  id: string;
+  status: SubmittedReceipt["status"];
+  issues: string[];
+  netAmount: number | null;
+  submittedAt: string;
+};
+
+const emptyRecognition: RecognitionResult = {
+  doc: "미확인",
+  tax: "unknown",
+  aiNote: "",
+  values: {},
+  states: {},
+};
 
 export async function getMe() {
   return fetchMe();
+}
+
+async function readJson<T>(response: Response) {
+  return (await response.json()) as T;
+}
+
+async function toFile(item: ReceiptFile) {
+  if (item.file) {
+    return item.file;
+  }
+  const blob = await fetch(item.url).then((response) => response.blob());
+  return new File([blob], item.name, { type: item.type || blob.type });
+}
+
+function toExpenseCategory(item: ApiExpenseCategory): ExpenseCategory {
+  return {
+    account: item.account,
+    subs: item.subs.map((sub) => ({
+      name: sub.name,
+      guide: {
+        easy: sub.easy,
+        short: sub.short,
+        mean: sub.mean,
+        examples: sub.examples,
+        caution: sub.caution,
+        keywords: sub.keywords,
+      },
+    })),
+  };
 }
 
 export async function searchEmployees(query: string) {
@@ -32,73 +92,95 @@ export async function searchEmployees(query: string) {
   if (!keyword) {
     return [];
   }
-  return localEmployees.filter((employee) =>
-    `${employee.name} ${employee.department}`.includes(keyword),
-  );
+  const response = await apiFetch(`/api/employees?query=${encodeURIComponent(keyword)}`);
+  const body = await readJson<{ items: Employee[] }>(response);
+  return body.items;
 }
 
 export async function listProjects() {
-  return localProjects;
+  const response = await apiFetch("/api/projects");
+  const body = await readJson<{ items: Project[] }>(response);
+  return body.items;
 }
 
 export async function listExpenseCategories() {
-  return expenseCategories;
+  const response = await apiFetch("/api/expense-categories");
+  const body = await readJson<{ items: ApiExpenseCategory[] }>(response);
+  const categories = body.items.map(toExpenseCategory);
+  replaceExpenseCategories(categories);
+  return categories;
 }
 
-export async function recognizeReceipt(): Promise<RecognitionResult> {
-  return {
-    doc: "미확인",
-    tax: "unknown",
-    aiNote: "",
-    values: {},
-    states: {},
-  };
-}
-
-function readStored(): SubmittedReceipt[] {
-  if (typeof window === "undefined") {
-    return [];
+export async function recognizeReceipt(file: ReceiptFile | null): Promise<RecognitionResult> {
+  if (!file) {
+    return emptyRecognition;
   }
-  const raw = window.localStorage.getItem(receiptStorageKey());
-  if (!raw) {
-    return [];
-  }
+  const form = new FormData();
+  form.append("file", await toFile(file));
   try {
-    const parsed = JSON.parse(raw) as SubmittedReceipt[];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+    const response = await apiFetch("/api/receipts/recognize", {
+      method: "POST",
+      body: form,
+    });
+    return await readJson<RecognitionResult>(response);
+  } catch (error) {
+    if (error instanceof ApiRequestError && error.code === "OCR_UNAVAILABLE") {
+      return emptyRecognition;
+    }
+    throw error;
   }
-}
-
-function writeStored(items: SubmittedReceipt[]) {
-  window.localStorage.setItem(receiptStorageKey(), JSON.stringify(items));
 }
 
 export async function listReceipts(status: "all" | SubmittedReceipt["status"] = "all") {
-  const items = readStored();
-  if (status === "all") {
-    return items;
-  }
-  return items.filter((item) => item.status === status);
+  const query = status === "all" ? "" : `?status=${encodeURIComponent(status)}`;
+  const response = await apiFetch(`/api/receipts${query}`);
+  const body = await readJson<{ items: SubmittedReceipt[] }>(response);
+  return body.items.map((item) => ({
+    ...item,
+    issues: item.issues ?? [],
+  }));
 }
 
 export async function submitReceipt(draft: ReceiptDraft): Promise<SubmittedReceipt> {
-  const issues = issueList(draft);
-  const record: SubmittedReceipt = {
-    id: draft.id,
+  if (!draft.file) {
+    throw new Error("영수증 원본이 필요합니다.");
+  }
+
+  const form = new FormData();
+  form.append(
+    "payload",
+    JSON.stringify({
+      doc: draft.doc,
+      tax: draft.tax,
+      values: draft.values,
+      states: draft.states,
+      account: draft.account,
+      sub: draft.sub,
+      project: draft.project,
+      people: draft.people,
+      note: draft.note,
+      evidenceChoice: draft.evidenceChoice,
+    }),
+  );
+  form.append("receipt", await toFile(draft.file));
+  for (const evidence of draft.evidence) {
+    form.append("evidence", await toFile(evidence));
+  }
+
+  const response = await apiFetch("/api/receipts", {
+    method: "POST",
+    body: form,
+  });
+  const result = await readJson<ReceiptSubmitResponse>(response);
+  return {
+    id: result.id,
     merchant: draft.values.merchant,
     date: draft.values.date,
     sub: draft.sub,
-    total: parseMoney(draft.values.total),
-    status: receiptStatus(draft),
-    submittedAt: new Date().toISOString(),
-    issues,
-  };
-  writeStored([record, ...readStored().filter((item) => item.id !== record.id)]);
-  return {
-    ...record,
-    issues,
+    total: draft.values.total === "" ? null : Number(draft.values.total),
+    status: result.status,
+    submittedAt: result.submittedAt,
+    issues: result.issues,
   };
 }
 

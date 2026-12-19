@@ -69,7 +69,18 @@ export function RegisterProvider({ children }: { children: ReactNode }) {
         if (!target || target.recognized) {
           return;
         }
-        const result = await recognizeReceipt();
+        let result;
+        try {
+          result = await recognizeReceipt(target.file);
+        } catch {
+          result = {
+            doc: "미확인" as const,
+            tax: "unknown" as const,
+            aiNote: "",
+            values: {},
+            states: {},
+          };
+        }
         setQueue((prev) =>
           prev.map((item, index) => {
             if (index !== current) {

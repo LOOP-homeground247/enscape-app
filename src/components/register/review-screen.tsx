@@ -32,6 +32,7 @@ export function ReviewScreen() {
   const router = useRouter();
   const { draft, queue, current, updateDraft, submitCurrent } = useRegister();
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (!draft) {
@@ -52,9 +53,12 @@ export function ReviewScreen() {
       return;
     }
     setSubmitting(true);
+    setError("");
     try {
       await submitCurrent();
       router.push("/register/done");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "제출하지 못했습니다.");
     } finally {
       setSubmitting(false);
     }
@@ -81,6 +85,7 @@ export function ReviewScreen() {
         <p className="mt-[7px] text-[13px] text-muted">
           제출 후 재무팀에서 영수증과 ERP 전표를 검증합니다.
         </p>
+        {error ? <p className="mt-2 text-[13px] font-bold text-warn">{error}</p> : null}
       </div>
 
       <section className="mt-3.5 rounded-[18px] border border-[#dce4ed] bg-white/70 p-4">
