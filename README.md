@@ -9,7 +9,7 @@ npm install
 npm run dev
 ```
 
-브라우저에서 [http://localhost:3000](http://localhost:3000)을 엽니다.
+브라우저에서 [http://localhost:3000](http://localhost:3000)을 엽니다. 3000번 포트가 사용 중이면 `npm run dev -- --port 4100`처럼 다른 포트를 지정합니다.
 
 ## 문서
 
