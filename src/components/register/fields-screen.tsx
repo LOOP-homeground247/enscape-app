@@ -65,7 +65,7 @@ function ItemCheck({
 
 export function FieldsScreen() {
   const router = useRouter();
-  const { draft, queue, current, updateDraft, recognizeCurrent, reset } =
+  const { draft, queue, current, recognizing, updateDraft, recognizeCurrent, reset } =
     useRegister();
   const [helpKey, setHelpKey] = useState<string | null>(null);
 
@@ -167,7 +167,7 @@ export function FieldsScreen() {
             {current === 0 ? "이전" : "나가기"}
           </SecondaryButton>
           <PrimaryButton
-            disabled={!(fieldsConfirmed && receipt.confirmed)}
+            disabled={recognizing || !receipt.recognized || !(fieldsConfirmed && receipt.confirmed)}
             onClick={() => router.push("/register/use")}
           >
             다음 · 사용 정보
@@ -217,10 +217,11 @@ export function FieldsScreen() {
       </div>
 
       <div className="my-3 rounded-[7px] border-l-[3px] border-blue bg-[#e7edf7] px-3 py-2.5 text-xs leading-relaxed text-[#27446e]">
-        영수증 원본과 인식값을 비교해 주세요. 잘못 읽힌 정보는 해당 칸에서 수정하고, 미인식
-        항목도 각각 확인하세요.
-        {!receipt.recognized || Object.keys(receipt.states).length === 0
-          ? " 자동 인식 연동 전에는 값을 직접 입력하거나 미확인으로 남겨 주세요."
+        {recognizing || !receipt.recognized
+          ? "영수증을 읽고 있습니다. 잠시만 기다려 주세요."
+          : "영수증 원본과 인식값을 비교해 주세요. 잘못 읽힌 정보는 해당 칸에서 수정하고, 미인식 항목도 각각 확인하세요."}
+        {receipt.recognized && Object.keys(receipt.states).length === 0
+          ? " 읽지 못한 값은 직접 입력하거나 미확인으로 남겨 주세요."
           : ""}
       </div>
 

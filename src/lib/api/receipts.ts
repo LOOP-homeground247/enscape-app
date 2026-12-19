@@ -111,12 +111,32 @@ export async function listExpenseCategories() {
   return categories;
 }
 
-export async function recognizeReceipt(file: ReceiptFile | null): Promise<RecognitionResult> {
+export type OcrModel = {
+  id: string;
+  name: string;
+  provider: string;
+  description: string;
+  configured: boolean;
+};
+
+export async function listOcrModels() {
+  const response = await apiFetch("/api/ocr/models");
+  const body = await readJson<{ items: OcrModel[] }>(response);
+  return body.items;
+}
+
+export async function recognizeReceipt(
+  file: ReceiptFile | null,
+  model?: string,
+): Promise<RecognitionResult> {
   if (!file) {
     return emptyRecognition;
   }
   const form = new FormData();
   form.append("file", await toFile(file));
+  if (model) {
+    form.append("model", model);
+  }
   try {
     const response = await apiFetch("/api/receipts/recognize", {
       method: "POST",
