@@ -15,6 +15,8 @@ npm run dev
 
 먼저 백엔드 서버를 `http://127.0.0.1:8001`에서 실행합니다. 앱은 `/api` 요청을 `BACKEND_URL`로 프록시합니다. JWT 서명 비밀키 `JWT_SECRET`은 백엔드와 같아야 합니다. 로컬에서는 `.env.example`의 개발용 값을 참고하면 됩니다. 운영에서는 반드시 다른 값으로 바꿉니다.
 
+ngrok으로 휴대폰에서 개발 서버를 열 때는 Next.js가 `/_next` 스크립트를 막지 않도록 터널 호스트를 허용해야 합니다. `next.config.ts`는 `*.ngrok-free.dev`를 허용하고, 필요하면 `.env.local`의 `ALLOWED_DEV_ORIGINS`에 현재 호스트를 추가합니다. 설정을 바꾼 뒤에는 개발 서버를 다시 시작합니다.
+
 ## 문서
 
 - [개발 작업 목록](docs/TASKS.md)

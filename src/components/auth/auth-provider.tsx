@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { fetchMe, logout as logoutRequest } from "@/lib/api/auth";
+import { fetchMe, logout as logoutRequest, readToken } from "@/lib/api/auth";
 import type { AuthUser } from "@/lib/auth/types";
 
 type AuthContextValue = {
@@ -22,6 +22,10 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 const publicPaths = new Set(["/login", "/signup"]);
+
+function goToLogin() {
+  window.location.assign("/login");
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -44,15 +48,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    const isPublic = publicPaths.has(pathname);
+
+    if (isPublic && !readToken()) {
+      setUser(null);
+      setReady(true);
+      setCheckedPath(pathname);
+      return;
+    }
+
     fetchMe()
       .then((me) => {
         if (!cancelled) {
           setUser(me);
         }
       })
-      .catch(() => {
-        if (!cancelled) {
-          setUser(null);
+      .catch(async () => {
+        if (cancelled) {
+          return;
+        }
+        setUser(null);
+        if (!isPublic) {
+          await logoutRequest();
+          if (!cancelled) {
+            goToLogin();
+          }
         }
       })
       .finally(() => {
@@ -72,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const isPublic = publicPaths.has(pathname);
     if (!user && !isPublic) {
-      router.replace("/login");
+      goToLogin();
       return;
     }
     if (user && isPublic) {
@@ -81,10 +101,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [checkedPath, pathname, ready, router, user]);
 
   const logout = useCallback(async () => {
-    await logoutRequest();
-    setUser(null);
-    router.replace("/login");
-  }, [router]);
+    try {
+      await logoutRequest();
+    } finally {
+      setUser(null);
+      goToLogin();
+    }
+  }, []);
 
   const value = useMemo(
     () => ({ user, ready, refresh, logout }),

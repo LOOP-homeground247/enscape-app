@@ -106,12 +106,13 @@ export function RegisterProvider({ children }: { children: ReactNode }) {
         window.sessionStorage.setItem(MODEL_STORAGE_KEY, modelId);
       },
       addFiles(files) {
-        if (!files?.length) {
+        const selected = Array.from(files ?? []);
+        if (!selected.length) {
           return;
         }
         setQueue((prev) => [
           ...prev,
-          ...Array.from(files).map((file) => createDraft(fileFromInput(file))),
+          ...selected.map((file) => createDraft(fileFromInput(file))),
         ]);
       },
       removeFile(index) {

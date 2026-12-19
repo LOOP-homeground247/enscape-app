@@ -41,22 +41,42 @@ export async function login(input: { username: string; password: string }) {
 
 export async function logout() {
   clearToken();
-  await fetch("/api/auth/logout", {
-    method: "POST",
-    credentials: "include",
-  });
+  try {
+    await fetch("/api/auth/logout", {
+      method: "POST",
+      credentials: "include",
+    });
+  } catch {
+    // 화면은 로그인으로 보내고, 쿠키 삭제는 다음 요청에서 다시 시도합니다.
+  }
+}
+
+async function readMe(): Promise<AuthUser> {
+  const response = await apiFetch("/api/me");
+  const user = (await response.json()) as AuthUser;
+  saveUserId(user.id);
+  return user;
 }
 
 export async function fetchMe(): Promise<AuthUser> {
   try {
-    const response = await apiFetch("/api/me");
-    const user = (await response.json()) as AuthUser;
-    saveUserId(user.id);
-    return user;
+    return await readMe();
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 401) {
-      clearToken();
+    if (!(error instanceof ApiRequestError) || error.status !== 401) {
+      throw error;
     }
+    if (readToken()) {
+      clearToken();
+      try {
+        return await readMe();
+      } catch (retryError) {
+        if (retryError instanceof ApiRequestError && retryError.status === 401) {
+          clearToken();
+        }
+        throw retryError;
+      }
+    }
+    clearToken();
     throw error;
   }
 }

@@ -61,9 +61,36 @@ export function CaptureScreen() {
     <AppScreen
       onBack={goBack}
       footer={
-        <PrimaryButton disabled={!queue.length || busy} onClick={() => void startAutoFill()}>
-          {busy ? "영수증 읽는 중..." : `AI 자동 입력 · ${queue.length}건`}
-        </PrimaryButton>
+        <div className="flex w-full flex-col gap-2">
+          <label className="text-[12px] font-bold text-muted" htmlFor="ocr-model">
+            영수증을 읽을 LLM
+          </label>
+          <select
+            id="ocr-model"
+            value={selectedModel}
+            disabled={busy || !models.length}
+            onChange={(event) => setSelectedModel(event.target.value)}
+            className="min-h-[42px] w-full rounded-[10px] border border-[#b9c7d7] bg-white px-3"
+          >
+            {models.length ? (
+              models.map((model) => (
+                <option key={model.id} value={model.id} disabled={!model.configured}>
+                  {model.name} · {model.provider}
+                  {model.configured ? "" : " (사용 불가)"}
+                </option>
+              ))
+            ) : (
+              <option value="">모델 목록을 불러오는 중</option>
+            )}
+          </select>
+          <PrimaryButton disabled={!queue.length || busy} onClick={() => void startAutoFill()}>
+            {busy
+              ? "영수증 읽는 중..."
+              : selected
+                ? `${selected.name}로 자동 입력 · ${queue.length}건`
+                : `AI 자동 입력 · ${queue.length}건`}
+          </PrimaryButton>
+        </div>
       }
     >
       <StepBar current={0} />
@@ -157,55 +184,11 @@ export function CaptureScreen() {
         )}
       </div>
 
-      <fieldset className="mt-3.5 rounded-[18px] border border-[#dce4ed] bg-white/70 p-4" disabled={busy}>
-        <legend className="px-1 text-[15px] font-bold">인식 모델</legend>
-        <p className="mt-1 text-xs text-muted">
-          영수증을 읽을 AI를 고르세요. 결과는 다음 화면에서 원본과 비교해 확인합니다.
-        </p>
-        <div className="mt-3 grid gap-2">
-          {models.length ? (
-            models.map((model) => {
-              const active = model.id === selectedModel;
-              return (
-                <label
-                  key={model.id}
-                  className={`flex cursor-pointer gap-3 rounded-xl border p-3 ${
-                    active
-                      ? "border-blue bg-[#eef3fb]"
-                      : "border-line bg-white"
-                  } ${model.configured ? "" : "cursor-not-allowed opacity-55"}`}
-                >
-                  <input
-                    type="radio"
-                    name="ocr-model"
-                    className="mt-1"
-                    checked={active}
-                    disabled={!model.configured || busy}
-                    onChange={() => setSelectedModel(model.id)}
-                  />
-                  <span className="min-w-0">
-                    <b className="block text-[14px]">{model.name}</b>
-                    <span className="text-[11px] font-bold text-blue">{model.provider}</span>
-                    <span className="mt-1 block text-xs text-muted">{model.description}</span>
-                    {model.configured ? null : (
-                      <span className="mt-1 block text-xs text-warn">지금은 사용할 수 없습니다.</span>
-                    )}
-                  </span>
-                </label>
-              );
-            })
-          ) : (
-            <p className="text-xs text-muted">모델 목록을 불러오는 중이거나 확인할 수 없습니다.</p>
-          )}
-        </div>
-        {selected?.id === "qwen-3.5-27b" ? (
-          <p className="mt-2 text-xs text-warn">사내 LLM은 enscape24 Wi-Fi에서만 동작합니다.</p>
-        ) : null}
-      </fieldset>
-
       <div className="my-3 rounded-[7px] border-l-[3px] border-blue bg-[#e7edf7] px-3 py-2.5 text-xs leading-relaxed text-[#27446e]">
-        영수증 정보는 자동 입력 대상입니다. 인식 결과를 원본과 비교해 각각 확인해 주세요.
-        카드번호는 등록 항목에서 제외됩니다.
+        {selected
+          ? `${selected.name}로 영수증을 읽습니다. ${selected.description}`
+          : "아래 LLM을 고른 뒤 자동 입력을 누르세요."}{" "}
+        인식 결과를 원본과 비교해 각각 확인해 주세요. 카드번호는 등록 항목에서 제외됩니다.
       </div>
 
       {busy ? (
@@ -221,7 +204,8 @@ export function CaptureScreen() {
         capture="environment"
         hidden
         onChange={(event) => {
-          addFiles(event.target.files);
+          const selected = event.target.files;
+          addFiles(selected);
           event.target.value = "";
         }}
       />
@@ -232,7 +216,8 @@ export function CaptureScreen() {
         multiple
         hidden
         onChange={(event) => {
-          addFiles(event.target.files);
+          const selected = event.target.files;
+          addFiles(selected);
           event.target.value = "";
         }}
       />
