@@ -1,13 +1,13 @@
 # 영수짝 모바일 API 명세
 
-모바일 앱이 서버에 요청할 API입니다. 지금은 백엔드가 없어 앱이 같은 형태의 로컬 어댑터로 동작합니다. 서버가 준비되면 어댑터만 이 계약으로 교체합니다.
+모바일 앱이 서버에 요청할 API입니다. 인증 API는 앱 서버의 Route Handler로 동작합니다. 영수증 인식·기준정보·제출은 아직 백엔드가 없어 앱이 같은 형태의 로컬 어댑터로 동작합니다. 서버가 준비되면 어댑터만 이 계약으로 교체합니다.
 
 기준 화면은 모바일 영수증 등록 흐름입니다. 재무팀 웹 화면용 API는 포함하지 않습니다.
 
 ## 공통
 
 - Base URL: `/api`
-- 인증: 로그인 연동 전까지 없음. 연동 후에는 세션 또는 Bearer 토큰으로 요청자를 식별합니다.
+- 인증: 로그인 후 발급된 JWT를 `Authorization: Bearer <token>`으로 보냅니다. 같은 토큰을 `yeongsujjak_token` 쿠키에도 담아 화면 진입을 확인합니다.
 - 응답 형식: `application/json`
 - 파일 업로드: `multipart/form-data`
 - 오류 형식:
@@ -24,32 +24,121 @@
 | HTTP | code | 의미 |
 | --- | --- | --- |
 | 400 | `VALIDATION_ERROR` | 요청 값 오류 |
-| 401 | `UNAUTHORIZED` | 인증 필요 |
+| 401 | `UNAUTHORIZED` | 인증 필요 또는 아이디·비밀번호 불일치 |
 | 404 | `NOT_FOUND` | 대상 없음 |
+| 409 | `CONFLICT` | 이미 사용 중인 아이디 |
 | 413 | `FILE_TOO_LARGE` | 파일 용량 초과 |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | 허용되지 않은 파일 형식 |
 | 503 | `OCR_UNAVAILABLE` | 영수증 인식 불가 |
 
 카드번호와 카드 소유자는 요청·응답·저장 대상이 아닙니다.
 
+비밀번호는 응답에 포함하지 않습니다. 서버는 비밀번호를 해시로만 저장합니다.
+
+## 인증
+
+JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입니다. 로컬 개발에서 값이 없으면 개발용 기본값을 사용합니다. 운영에서는 반드시 별도 값을 넣습니다.
+
+토큰 유효 기간은 7일입니다. 페이로드에는 `sub`(사용자 id), `username`, `name`, `department`, `role`, `iat`, `exp`를 넣습니다.
+
+로그인·회원가입 성공 시 서버는 JSON으로 토큰을 반환하고, `HttpOnly` 쿠키 `yeongsujjak_token`에도 같은 JWT를 저장합니다. 앱은 토큰을 브라우저에 보관하고 이후 API 요청에 Bearer로 붙입니다.
+
+### `POST /api/auth/signup`
+
+부서, 이름, 아이디, 비밀번호로 계정을 만듭니다.
+
+요청:
+
+```json
+{
+  "department": "기술팀",
+  "name": "홍길동",
+  "username": "hong",
+  "password": "receipt123"
+}
+```
+
+| 필드 | 규칙 |
+| --- | --- |
+| `department` | 필수. 앞뒤 공백을 제거한 뒤 1자 이상 |
+| `name` | 필수. 앞뒤 공백을 제거한 뒤 1자 이상 |
+| `username` | 필수. 영문 소문자, 숫자, `_`만 허용. 3~20자 |
+| `password` | 필수. 8자 이상 |
+
+응답 `201`:
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "tokenType": "Bearer",
+  "expiresIn": 604800,
+  "user": {
+    "id": "usr_01",
+    "username": "hong",
+    "name": "홍길동",
+    "role": "일반 사원",
+    "department": "기술팀"
+  }
+}
+```
+
+이미 있는 아이디면 `409 CONFLICT`입니다.
+
+### `POST /api/auth/login`
+
+아이디와 비밀번호를 확인하고 JWT를 발급합니다.
+
+요청:
+
+```json
+{
+  "username": "hong",
+  "password": "receipt123"
+}
+```
+
+응답 `200`: 회원가입 성공과 같은 형식입니다.
+
+아이디가 없거나 비밀번호가 틀리면 `401 UNAUTHORIZED`와 `아이디 또는 비밀번호가 올바르지 않습니다.`를 반환합니다.
+
+### `POST /api/auth/logout`
+
+쿠키의 JWT를 삭제합니다. 앱은 브라우저에 보관한 토큰도 지웁니다.
+
+응답 `200`:
+
+```json
+{
+  "ok": true
+}
+```
+
+### 인증이 필요한 요청
+
+`GET /api/me`를 포함한 보호 API는 아래 중 하나로 요청자를 식별합니다.
+
+1. `Authorization: Bearer <JWT>`
+2. 쿠키 `yeongsujjak_token`
+
+토큰이 없거나 서명이 틀리거나 만료되면 `401 UNAUTHORIZED`입니다.
+
 ## 현재 사용자
 
 ### `GET /api/me`
 
-헤더의 직원 정보를 채웁니다.
+헤더의 직원 정보를 채웁니다. 로그인한 사용자만 호출할 수 있습니다.
 
 응답:
 
 ```json
 {
-  "id": "emp_hong",
+  "id": "usr_01",
+  "username": "hong",
   "name": "홍길동",
   "role": "일반 사원",
   "department": "기술팀"
 }
 ```
-
-로컬 어댑터는 위 값을 그대로 반환합니다.
 
 ## 사원 검색
 
@@ -282,6 +371,9 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 
 | 화면 | 호출 |
 | --- | --- |
+| 회원가입 | `POST /api/auth/signup` |
+| 로그인 | `POST /api/auth/login` |
+| 로그아웃 | `POST /api/auth/logout` |
 | 앱 셸 | `GET /api/me` |
 | 내 영수증 | `GET /api/receipts` |
 | 촬영 후 항목 확인 | `POST /api/receipts/recognize` |
@@ -294,7 +386,7 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 
 - ERP 전표 등록과 전표 수정
 - 재무팀 확인 `PATCH`
-- 로그인과 회원 가입
 - 카드번호 비교
+- 실제 OCR 서버, 조직·프로젝트·계정·제출 저장 서버
 
-이 항목들은 모바일 등록 흐름의 제출 이후 단계이며, 이번 구현 범위에 포함하지 않습니다.
+이 항목들은 모바일 등록 흐름의 제출 이후 단계이거나, 아직 로컬 어댑터로 대체한 기준정보입니다.
