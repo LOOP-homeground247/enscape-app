@@ -1,6 +1,6 @@
 # 영수짝 모바일 API 명세
 
-모바일 앱이 서버에 요청할 API입니다. 앱은 `/api`로 요청하고, Next.js가 `BACKEND_URL`의 백엔드로 프록시합니다. 실제 OCR 서버는 아직 없어 인식 API는 빈 초안을 반환합니다.
+모바일 앱이 서버에 요청할 API입니다. 앱은 `/api`로 요청하고, Next.js가 `BACKEND_URL`의 백엔드로 프록시합니다. 영수증 인식은 선택한 OCR 모델로 수행합니다.
 
 기준 화면은 모바일 영수증 등록 흐름입니다. 재무팀 웹 화면용 API는 포함하지 않습니다.
 
@@ -212,6 +212,28 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 }
 ```
 
+## OCR 모델
+
+### `GET /api/ocr/models`
+
+촬영 화면의 모델 선택에 사용합니다.
+
+응답:
+
+```json
+{
+  "items": [
+    {
+      "id": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon",
+      "provider": "Google",
+      "description": "영수증 사진에서 항목을 읽습니다.",
+      "configured": true
+    }
+  ]
+}
+```
+
 ## 영수증 인식
 
 ### `POST /api/receipts/recognize`
@@ -223,6 +245,7 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 | 필드 | 타입 | 설명 |
 | --- | --- | --- |
 | `file` | file | 영수증 이미지. `image/*` |
+| `model` | string | 선택. OCR 모델 id. 생략하면 사용 가능한 첫 모델 |
 
 응답:
 
@@ -263,7 +286,7 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 - `aiNote`는 손글씨 비고 초안입니다. 계정과목이나 금액에 자동 반영하지 않습니다.
 - 인식에 실패하면 `503 OCR_UNAVAILABLE`을 반환합니다. 앱은 빈 초안으로 항목 확인 화면을 엽니다.
 
-현재 서버는 인식을 수행하지 않고 빈 초안을 반환합니다.
+서버는 선택한 OCR 모델로 영수증을 읽고, 읽은 항목만 초안에 채웁니다.
 
 ## 영수증 제출
 
@@ -376,6 +399,7 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 | 로그아웃 | `POST /api/auth/logout` |
 | 앱 셸 | `GET /api/me` |
 | 내 영수증 | `GET /api/receipts` |
+| 촬영 화면 모델 선택 | `GET /api/ocr/models` |
 | 촬영 후 항목 확인 | `POST /api/receipts/recognize` |
 | 동반 인원 검색 | `GET /api/employees` |
 | 프로젝트 선택 | `GET /api/projects` |
@@ -387,6 +411,5 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 - ERP 전표 등록과 전표 수정
 - 재무팀 확인 `PATCH`
 - 카드번호 비교
-- 실제 OCR 서버
 
-이 항목들은 모바일 등록 흐름의 제출 이후 단계이거나, 아직 연결하지 않은 인식 서버입니다.
+이 항목들은 모바일 등록 흐름의 제출 이후 단계입니다.
