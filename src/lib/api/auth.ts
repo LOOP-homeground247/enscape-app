@@ -1,6 +1,7 @@
 import type { AuthSuccess, AuthUser } from "@/lib/auth/types";
 
 const TOKEN_KEY = "yeongsujjak.token.v1";
+const USER_KEY = "yeongsujjak.user.v1";
 
 type ApiErrorBody = {
   error?: {
@@ -27,12 +28,21 @@ export function readToken() {
   return window.localStorage.getItem(TOKEN_KEY);
 }
 
-export function saveToken(token: string) {
+export function readUserId() {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  return window.localStorage.getItem(USER_KEY);
+}
+
+export function saveSession(token: string, userId: string) {
   window.localStorage.setItem(TOKEN_KEY, token);
+  window.localStorage.setItem(USER_KEY, userId);
 }
 
 export function clearToken() {
   window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(USER_KEY);
 }
 
 async function parseError(response: Response) {
@@ -62,7 +72,7 @@ async function postAuth(path: string, body: Record<string, string>) {
     await parseError(response);
   }
   const result = (await response.json()) as AuthSuccess;
-  saveToken(result.token);
+  saveSession(result.token, result.user.id);
   return result;
 }
 
@@ -95,5 +105,7 @@ export async function fetchMe(): Promise<AuthUser> {
     }
     await parseError(response);
   }
-  return (await response.json()) as AuthUser;
+  const user = (await response.json()) as AuthUser;
+  window.localStorage.setItem(USER_KEY, user.id);
+  return user;
 }

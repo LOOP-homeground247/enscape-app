@@ -14,17 +14,17 @@ import type {
   RecognitionResult,
   SubmittedReceipt,
 } from "@/lib/receipt/types";
-import { currentUser } from "@/lib/site";
+import { fetchMe, readUserId } from "@/lib/api/auth";
 
 const STORAGE_KEY = "yeongsujjak.receipts.v1";
 
+function receiptStorageKey() {
+  const userId = readUserId();
+  return userId ? `${STORAGE_KEY}.${userId}` : STORAGE_KEY;
+}
+
 export async function getMe() {
-  return {
-    id: "emp_hong",
-    name: currentUser.name,
-    role: currentUser.role,
-    department: "기술팀",
-  };
+  return fetchMe();
 }
 
 export async function searchEmployees(query: string) {
@@ -59,7 +59,7 @@ function readStored(): SubmittedReceipt[] {
   if (typeof window === "undefined") {
     return [];
   }
-  const raw = window.localStorage.getItem(STORAGE_KEY);
+  const raw = window.localStorage.getItem(receiptStorageKey());
   if (!raw) {
     return [];
   }
@@ -72,7 +72,7 @@ function readStored(): SubmittedReceipt[] {
 }
 
 function writeStored(items: SubmittedReceipt[]) {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  window.localStorage.setItem(receiptStorageKey(), JSON.stringify(items));
 }
 
 export async function listReceipts(status: "all" | SubmittedReceipt["status"] = "all") {

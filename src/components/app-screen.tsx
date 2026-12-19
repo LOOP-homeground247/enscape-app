@@ -1,6 +1,9 @@
+"use client";
+
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import Link from "next/link";
-import { currentUser, site } from "@/lib/site";
+import { useAuth } from "@/components/auth/auth-provider";
+import { site } from "@/lib/site";
 
 type AppScreenProps = {
   children: ReactNode;
@@ -18,6 +21,9 @@ export function AppScreen({
   progress,
 }: AppScreenProps) {
   const showBack = Boolean(backHref || onBack);
+  const { user } = useAuth();
+  const headerLabel =
+    progress ?? (user ? `${user.role} · ${user.name}` : "");
 
   return (
     <div className="flex min-h-dvh justify-center bg-[#e0e6ee] md:items-start md:py-6">
@@ -46,9 +52,7 @@ export function AppScreen({
           <span className="text-[20px] font-extrabold tracking-[-1px] text-blue">
             {site.name}
           </span>
-          <span className="ml-auto text-xs text-muted">
-            {progress ?? `${currentUser.role} · ${currentUser.name}`}
-          </span>
+          <span className="ml-auto text-xs text-muted">{headerLabel}</span>
         </header>
         <main className="min-h-0 flex-1 overflow-auto px-5 py-5">{children}</main>
         {footer ? (

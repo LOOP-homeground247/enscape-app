@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppScreen, PrimaryButton, SecondaryButton } from "@/components/app-screen";
 import { AuthField, AuthSelect } from "@/components/auth/auth-field";
+import { useAuth } from "@/components/auth/auth-provider";
 import { AuthRequestError, signup } from "@/lib/api/auth";
 import { departments } from "@/lib/auth/departments";
 
 export function SignupScreen() {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [department, setDepartment] = useState("");
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
@@ -23,6 +25,7 @@ export function SignupScreen() {
     setPending(true);
     try {
       await signup({ department, name, username, password });
+      await refresh();
       router.replace("/");
     } catch (caught) {
       setError(

@@ -8,8 +8,3 @@ export const site = {
     dark: "#EDF1F6",
   },
 } as const;
-
-export const currentUser = {
-  name: "홍길동",
-  role: "일반 사원",
-} as const;

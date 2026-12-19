@@ -5,10 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppScreen, PrimaryButton, SecondaryButton } from "@/components/app-screen";
 import { AuthField } from "@/components/auth/auth-field";
+import { useAuth } from "@/components/auth/auth-provider";
 import { AuthRequestError, login } from "@/lib/api/auth";
 
 export function LoginScreen() {
   const router = useRouter();
+  const { refresh } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -20,6 +22,7 @@ export function LoginScreen() {
     setPending(true);
     try {
       await login({ username, password });
+      await refresh();
       router.replace("/");
     } catch (caught) {
       setError(

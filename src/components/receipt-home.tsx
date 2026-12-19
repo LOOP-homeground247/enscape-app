@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppScreen, PrimaryButton } from "@/components/app-screen";
+import { useAuth } from "@/components/auth/auth-provider";
 import { listReceipts } from "@/lib/api/receipts";
 import { formatAmount } from "@/lib/receipt/rules";
 import type { ReceiptStatus, SubmittedReceipt } from "@/lib/receipt/types";
@@ -15,12 +16,16 @@ const filters: { value: "all" | ReceiptStatus; label: string }[] = [
 
 export function ReceiptHome() {
   const router = useRouter();
+  const { user, ready, logout } = useAuth();
   const [records, setRecords] = useState<SubmittedReceipt[]>([]);
   const [filter, setFilter] = useState<"all" | ReceiptStatus>("all");
 
   useEffect(() => {
+    if (!ready || !user) {
+      return;
+    }
     listReceipts().then(setRecords);
-  }, []);
+  }, [ready, user]);
 
   const visible = useMemo(
     () => records.filter((record) => filter === "all" || record.status === filter),
@@ -40,6 +45,13 @@ export function ReceiptHome() {
         <p className="mt-[7px] text-[13px] text-muted">
           영수증을 등록하고 제출 상태를 확인하세요.
         </p>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="mt-2 bg-transparent p-0 text-[13px] font-bold text-blue"
+        >
+          로그아웃
+        </button>
       </div>
 
       <div className="mt-3.5 rounded-[18px] border border-[#dce4ed] bg-white/70 p-4">
