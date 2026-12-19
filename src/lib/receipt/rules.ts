@@ -186,7 +186,7 @@ export function fieldsReady(draft: ReceiptDraft) {
   return allFieldsConfirmed(draft) && draft.confirmed;
 }
 
-export function useReady(draft: ReceiptDraft) {
+export function canProceedUse(draft: ReceiptDraft) {
   return Boolean(
     draft.account &&
       draft.sub &&

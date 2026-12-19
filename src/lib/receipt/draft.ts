@@ -1,4 +1,9 @@
-import { fieldKeys, type FieldValues, type ReceiptDraft } from "./types";
+import {
+  fieldKeys,
+  type FieldValues,
+  type ReceiptDraft,
+  type ReceiptFile,
+} from "./types";
 
 export function emptyValues(): FieldValues {
   return Object.fromEntries(fieldKeys.map((key) => [key, ""])) as FieldValues;
@@ -33,7 +38,7 @@ export function createDraft(file: ReceiptDraft["file"] = null): ReceiptDraft {
   };
 }
 
-export function fileFromInput(file: File): ReceiptDraft["file"] {
+export function fileFromInput(file: File): ReceiptFile {
   return {
     name: file.name,
     url: URL.createObjectURL(file),
