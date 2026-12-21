@@ -18,8 +18,6 @@ import {
 import { createDraft, fileFromInput } from "@/lib/receipt/draft";
 import { fieldKeys, type ReceiptDraft, type SubmittedReceipt } from "@/lib/receipt/types";
 
-const MODEL_STORAGE_KEY = "yeongsujjak_ocr_model";
-
 type RegisterContextValue = {
   queue: ReceiptDraft[];
   current: number;
@@ -28,7 +26,6 @@ type RegisterContextValue = {
   models: OcrModel[];
   selectedModel: string;
   recognizing: boolean;
-  setSelectedModel: (modelId: string) => void;
   addFiles: (files: FileList | null) => void;
   removeFile: (index: number) => void;
   updateDraft: (updater: (draft: ReceiptDraft) => ReceiptDraft) => void;
@@ -40,11 +37,18 @@ type RegisterContextValue = {
 
 const RegisterContext = createContext<RegisterContextValue | null>(null);
 
-function readStoredModel() {
-  if (typeof window === "undefined") {
-    return "";
-  }
-  return window.sessionStorage.getItem(MODEL_STORAGE_KEY) ?? "";
+function isGeminiModel(model: OcrModel) {
+  return /gemini/i.test(`${model.id} ${model.name} ${model.provider}`);
+}
+
+function pickDefaultModel(items: OcrModel[]) {
+  return (
+    items.find((item) => item.configured && isGeminiModel(item))?.id ??
+    items.find((item) => isGeminiModel(item))?.id ??
+    items.find((item) => item.configured)?.id ??
+    items[0]?.id ??
+    ""
+  );
 }
 
 export function RegisterProvider({ children }: { children: ReactNode }) {
@@ -66,12 +70,7 @@ export function RegisterProvider({ children }: { children: ReactNode }) {
           return;
         }
         setModels(items);
-        const stored = readStoredModel();
-        const next =
-          items.find((item) => item.id === stored && item.configured)?.id ??
-          items.find((item) => item.configured)?.id ??
-          items[0]?.id ??
-          "";
+        const next = pickDefaultModel(items);
         selectedModelRef.current = next;
         setSelectedModelState(next);
       })
@@ -96,15 +95,6 @@ export function RegisterProvider({ children }: { children: ReactNode }) {
       models,
       selectedModel,
       recognizing,
-      setSelectedModel(modelId) {
-        const model = models.find((item) => item.id === modelId);
-        if (!model?.configured) {
-          return;
-        }
-        selectedModelRef.current = modelId;
-        setSelectedModelState(modelId);
-        window.sessionStorage.setItem(MODEL_STORAGE_KEY, modelId);
-      },
       addFiles(files) {
         const selected = Array.from(files ?? []);
         if (!selected.length) {

@@ -13,21 +13,17 @@ export function CaptureScreen() {
   const router = useRouter();
   const {
     queue,
-    models,
-    selectedModel,
     recognizing,
     addFiles,
     removeFile,
     reset,
     setCurrent,
-    setSelectedModel,
     recognizeCurrent,
   } = useRegister();
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const [starting, setStarting] = useState(false);
   const busy = starting || recognizing;
-  const selected = models.find((model) => model.id === selectedModel);
 
   function goBack() {
     if (busy) {
@@ -61,36 +57,9 @@ export function CaptureScreen() {
     <AppScreen
       onBack={goBack}
       footer={
-        <div className="flex w-full flex-col gap-2">
-          <label className="text-[12px] font-bold text-muted" htmlFor="ocr-model">
-            영수증을 읽을 LLM
-          </label>
-          <select
-            id="ocr-model"
-            value={selectedModel}
-            disabled={busy || !models.length}
-            onChange={(event) => setSelectedModel(event.target.value)}
-            className="min-h-[42px] w-full rounded-[10px] border border-[#b9c7d7] bg-white px-3"
-          >
-            {models.length ? (
-              models.map((model) => (
-                <option key={model.id} value={model.id} disabled={!model.configured}>
-                  {model.name} · {model.provider}
-                  {model.configured ? "" : " (사용 불가)"}
-                </option>
-              ))
-            ) : (
-              <option value="">모델 목록을 불러오는 중</option>
-            )}
-          </select>
-          <PrimaryButton disabled={!queue.length || busy} onClick={() => void startAutoFill()}>
-            {busy
-              ? "영수증 읽는 중..."
-              : selected
-                ? `${selected.name}로 자동 입력 · ${queue.length}건`
-                : `AI 자동 입력 · ${queue.length}건`}
-          </PrimaryButton>
-        </div>
+        <PrimaryButton disabled={!queue.length || busy} onClick={() => void startAutoFill()}>
+          {busy ? "영수증 읽는 중..." : `AI 자동 입력 · ${queue.length}건`}
+        </PrimaryButton>
       }
     >
       <StepBar current={0} />
@@ -185,15 +154,12 @@ export function CaptureScreen() {
       </div>
 
       <div className="my-3 rounded-[7px] border-l-[3px] border-blue bg-[#e7edf7] px-3 py-2.5 text-xs leading-relaxed text-[#27446e]">
-        {selected
-          ? `${selected.name}로 영수증을 읽습니다. ${selected.description}`
-          : "아래 LLM을 고른 뒤 자동 입력을 누르세요."}{" "}
-        인식 결과를 원본과 비교해 각각 확인해 주세요. 카드번호는 등록 항목에서 제외됩니다.
+        자동 입력을 누르면 영수증을 읽습니다. 인식 결과를 원본과 비교해 각각 확인해 주세요. 카드번호는 등록 항목에서 제외됩니다.
       </div>
 
       {busy ? (
         <div className="mb-3 rounded-[7px] border-l-[3px] border-blue bg-[#e7edf7] px-3 py-2.5 text-xs leading-relaxed text-[#27446e]">
-          {selected ? `${selected.name}로 ` : ""}영수증을 읽고 있습니다. 잠시만 기다려 주세요.
+          영수증을 읽고 있습니다. 잠시만 기다려 주세요.
         </div>
       ) : null}
 
