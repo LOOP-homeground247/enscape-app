@@ -1,4 +1,5 @@
 import { accountRequiresSub, fieldDefs } from "./catalog";
+import { amountBlocksProceed, validateDraftAmounts } from "./amounts";
 import {
   moneyKeys,
   recognitionKeys,
@@ -95,20 +96,19 @@ export function moneyOf(draft: ReceiptDraft, key: MoneyKey) {
 }
 
 export function calcNet(draft: ReceiptDraft) {
-  const total = moneyOf(draft, "total");
-  const vat = moneyOf(draft, "vat");
-  if (total === null || vat === null || vat > total) {
-    return null;
-  }
-  return total - vat;
+  const net = validateDraftAmounts(draft).netAmount;
+  return net === null ? null : Number(net);
 }
 
 export function amountGap(draft: ReceiptDraft) {
-  const amounts = moneyKeys.map((key) => moneyOf(draft, key));
-  if (amounts.some((value) => value === null)) {
-    return null;
+  const result = validateDraftAmounts(draft);
+  if (result.difference !== null) {
+    return Number(result.difference);
   }
-  return (amounts[0] ?? 0) - (amounts[1] ?? 0) - (amounts[2] ?? 0) - (amounts[3] ?? 0);
+  if (result.validationStatus === "MATCHED") {
+    return 0;
+  }
+  return null;
 }
 
 export function allFieldsConfirmed(draft: ReceiptDraft) {
@@ -156,20 +156,25 @@ export function issueList(draft: ReceiptDraft) {
       );
     }
   }
-  if (moneyKeys.some((key) => draft.values[key] !== "" && moneyOf(draft, key) === null)) {
-    issues.push("금액 입력 형식 확인");
-  }
   if (draft.tax === "unknown") {
     issues.push("과세·면세 구분 미확인");
   }
-  const gap = amountGap(draft);
-  if (gap !== null && gap !== 0) {
-    issues.push("금액 구성 합계 불일치");
-  }
-  const total = moneyOf(draft, "total");
-  const vat = moneyOf(draft, "vat");
-  if (total !== null && vat !== null && vat > total) {
-    issues.push("부가세가 결제금액보다 큼");
+  const amounts = validateDraftAmounts(draft);
+  if (amounts.validationStatus === "INVALID") {
+    issues.push(amounts.message);
+  } else if (amounts.validationStatus === "MISMATCH") {
+    issues.push(amounts.difference ? "금액 구성 합계 불일치" : amounts.message);
+  } else if (
+    amounts.validationStatus === "INSUFFICIENT" &&
+    !draft.compositionComplete &&
+    moneyKeys.every((key) => draft.values[key] !== "")
+  ) {
+    issues.push("세액 구성 범위 미확인");
+  } else if (
+    amounts.validationStatus === "DERIVED" ||
+    amounts.validationStatus === "DERIVED_CONFIRMED"
+  ) {
+    issues.push("계산값 사용 · 재무 확인 필요");
   }
   if (draft.values.biz && draft.values.biz.replace(/\D/g, "").length !== 10) {
     issues.push("사업자등록번호 형식 확인");
@@ -183,7 +188,7 @@ export function issueList(draft: ReceiptDraft) {
 }
 
 export function fieldsReady(draft: ReceiptDraft) {
-  return allFieldsConfirmed(draft) && draft.confirmed;
+  return allFieldsConfirmed(draft) && draft.confirmed && !amountBlocksProceed(draft);
 }
 
 export function canProceedUse(draft: ReceiptDraft) {
@@ -204,7 +209,8 @@ export function reviewReady(draft: ReceiptDraft) {
       draft.confirmed &&
       draft.useChecked &&
       evidenceReady(draft) &&
-      allFieldsConfirmed(draft),
+      allFieldsConfirmed(draft) &&
+      !amountBlocksProceed(draft),
   );
 }
 

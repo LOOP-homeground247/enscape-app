@@ -12,7 +12,7 @@ export const fieldKeys = [
 export type FieldKey = (typeof fieldKeys)[number];
 export type MoneyKey = "total" | "supply" | "exempt" | "vat";
 export type RecognitionKey = "doc" | "tax" | FieldKey;
-export type FieldState = "ai" | "entered" | "unknown" | "na" | "zero";
+export type FieldState = "ai" | "entered" | "unknown" | "na" | "zero" | "calculated";
 export type TaxKind = "unknown" | "taxable" | "exempt" | "mixed" | "foreign";
 export type ReceiptStatus = "검증 대기" | "확인 요청";
 export type EvidenceChoice = "" | "yes" | "no";
@@ -45,6 +45,7 @@ export type ReceiptDraft = {
   aiNote: string;
   note: string;
   confirmed: boolean;
+  compositionComplete: boolean;
   fieldChecks: FieldChecks;
   purposeChecked: boolean;
   noteChecked: boolean;

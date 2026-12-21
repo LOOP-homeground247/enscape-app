@@ -311,7 +311,7 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 규칙:
 
 - 읽지 못한 필드는 키를 생략하거나 값을 `null`로 둡니다. `0`으로 채우지 않습니다.
-- `states`의 값은 `ai`, `entered`, `unknown`, `na`, `zero`입니다.
+- `states`의 값은 `ai`, `entered`, `unknown`, `na`, `zero`, `calculated`입니다.
 - `doc`은 `미확인`, `카드매출전표`, `현금영수증`, `세금계산서/계산서`, `카드사 이용확인서`, `거래명세표`, `주문내역`, `간이영수증`, `해외 영수증`, `기타` 중 하나입니다.
 - `tax`는 `unknown`, `taxable`, `exempt`, `mixed`, `foreign` 중 하나입니다.
 - `aiNote`는 손글씨 비고 초안입니다. 계정과목이나 금액에 자동 반영하지 않습니다.
@@ -320,6 +320,71 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 - 인식에 실패하면 `503 OCR_UNAVAILABLE`을 반환합니다. 앱은 빈 초안으로 항목 확인 화면을 엽니다.
 
 서버는 요청한 OCR 모델로 영수증을 읽고, 읽은 항목만 초안에 채웁니다. 앱은 Gemini를 기본으로 사용합니다.
+
+## 금액 검산
+
+### `POST /api/receipts/validate-amounts`
+
+항목 확인 화면과 제출 전에 총 결제금액, 과세 공급가액, 면세 물품가액, 부가세를 규칙으로 검산합니다. LLM은 호출하지 않습니다. 원본 인식값은 바꾸지 않고 계산 후보와 결과만 반환합니다.
+
+요청:
+
+```json
+{
+  "currency": "KRW",
+  "tax": "mixed",
+  "compositionComplete": true,
+  "samePaymentScope": true,
+  "values": {
+    "total": "18000",
+    "supply": "10000",
+    "exempt": "",
+    "vat": "1000"
+  },
+  "states": {
+    "total": "ai",
+    "supply": "ai",
+    "vat": "ai"
+  }
+}
+```
+
+응답:
+
+```json
+{
+  "currency": "KRW",
+  "validationStatus": "DERIVED",
+  "difference": null,
+  "independentlyVerified": false,
+  "suggestions": [
+    {
+      "field": "exempt",
+      "value": "7000",
+      "source": "CALCULATED",
+      "formula": "T - S - V",
+      "dependencies": ["total", "supply", "vat"],
+      "requiresConfirmation": true
+    }
+  ],
+  "netAmount": "17000",
+  "expenseAmount": "17000",
+  "expenseStatus": "CALCULATED",
+  "warnings": [],
+  "message": "면세 물품가액 계산 후보: 7,000원 (18,000 − 10,000 − 1,000). 영수증 또는 거래 내역을 확인한 후 적용해 주세요.",
+  "blocksProceed": false
+}
+```
+
+규칙:
+
+- 빈 값과 `null`은 미확인이고, 명시적 `0`과 구분합니다.
+- `T = S + E + V`는 세액 구성이 확인된 경우에만 검산·역산에 사용합니다.
+- 네 값이 모두 독립 입력이고 합계가 같으면 `MATCHED`입니다.
+- 한 항목만 비어 있으면 계산 후보를 만들고 `DERIVED`로 둡니다. 사용자가 적용해도 출처는 `calculated`로 남기며 `MATCHED`로 보지 않습니다.
+- 합계가 다르면 `MISMATCH`, 음수·형식 오류·부가세가 총액보다 크면 `INVALID`입니다.
+- `INVALID`, `MISMATCH`이면 다음 단계와 제출을 막습니다.
+- 부가세 제외 금액과 비용처리 금액은 `총 결제금액 - 부가세`입니다. 총액이나 부가세가 계산 후보이면 잠정값입니다.
 
 ## 영수증 제출
 
@@ -371,9 +436,10 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
       "detail": "기술팀"
     }
   ],
-  "note": "",
-  "evidenceChoice": "no"
-}
+      "note": "",
+      "evidenceChoice": "no",
+      "compositionComplete": true
+    }
 ```
 
 `people.type`은 `사내` 또는 `외부`입니다. 사원 검색으로 고른 사람은 `사내`, 직접 입력한 사람은 `외부`입니다.
@@ -392,7 +458,8 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 
 상태 규칙:
 
-- 미확인 값, 금액 합계 불일치, 추가 증빙 첨부처럼 재무 확인이 필요한 항목이 있으면 `확인 요청`
+- 미확인 값, 세액 구성 미확인, 계산값 사용, 추가 증빙 첨부처럼 재무 확인이 필요한 항목이 있으면 `확인 요청`
+- 금액 합계 불일치나 잘못된 금액은 제출을 거절합니다
 - 그 외에는 `검증 대기`
 
 서버는 같은 규칙으로 상태를 정하고 제출 목록을 저장합니다.
@@ -435,6 +502,7 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 | 내 영수증 | `GET /api/receipts` |
 | 촬영 화면 기본 모델 확인 | `GET /api/ocr/models` |
 | 촬영 후 항목 확인 | `POST /api/receipts/recognize` |
+| 항목 확인 금액 검산 | `POST /api/receipts/validate-amounts` |
 | 동반 인원 검색 | `GET /api/employees` |
 | 프로젝트 선택 | `GET /api/projects` |
 | 계정 선택 | `GET /api/expense-categories` |

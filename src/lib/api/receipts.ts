@@ -5,6 +5,10 @@ import {
   replaceExpenseCategories,
   type ExpenseCategory,
 } from "@/lib/receipt/catalog";
+import {
+  amountInputFromDraft,
+  type AmountCheckResult,
+} from "@/lib/receipt/amounts";
 import { calcNet } from "@/lib/receipt/rules";
 import type {
   ReceiptDraft,
@@ -183,6 +187,9 @@ export async function submitReceipt(draft: ReceiptDraft): Promise<SubmittedRecei
       tax: draft.tax,
       values: draft.values,
       states: draft.states,
+      fieldChecks: draft.fieldChecks,
+      compositionComplete: draft.compositionComplete,
+      currency: "KRW",
       account: draft.account,
       sub: draft.sub,
       project: draft.project,
@@ -211,6 +218,17 @@ export async function submitReceipt(draft: ReceiptDraft): Promise<SubmittedRecei
     submittedAt: result.submittedAt,
     issues: result.issues,
   };
+}
+
+export async function validateReceiptAmounts(
+  draft: ReceiptDraft,
+): Promise<AmountCheckResult> {
+  const response = await apiFetch("/api/receipts/validate-amounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(amountInputFromDraft(draft)),
+  });
+  return readJson<AmountCheckResult>(response);
 }
 
 export function netAmountOf(draft: ReceiptDraft) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AppScreen,
@@ -10,11 +10,16 @@ import {
 import { HelpButton, HelpDialog } from "@/components/help-dialog";
 import { useRegister } from "@/components/register/register-provider";
 import { StepBar } from "@/components/step-bar";
+import { validateReceiptAmounts } from "@/lib/api/receipts";
 import { fieldDefs, fieldHelp } from "@/lib/receipt/catalog";
 import {
+  amountSourceLabel,
+  applyAmountSuggestion,
+  invalidateDerivedAmounts,
+  validateDraftAmounts,
+} from "@/lib/receipt/amounts";
+import {
   allFieldsConfirmed,
-  amountGap,
-  calcNet,
   confirmedCount,
   formatAmount,
 } from "@/lib/receipt/rules";
@@ -25,6 +30,7 @@ import {
   taxOptions,
   type FieldKey,
   type FieldState,
+  type MoneyKey,
   type ReceiptDraft,
   type RecognitionKey,
 } from "@/lib/receipt/types";
@@ -63,11 +69,26 @@ function ItemCheck({
   );
 }
 
+function resultTone(status: string) {
+  if (status === "MATCHED") {
+    return "border-green bg-[#e3f0e7] text-green";
+  }
+  if (status === "INVALID" || status === "MISMATCH") {
+    return "border-[#b3261e] bg-[#fdecea] text-red";
+  }
+  if (status === "DERIVED" || status === "DERIVED_CONFIRMED") {
+    return "border-blue bg-[#e7edf7] text-[#27446e]";
+  }
+  return "border-[#ac7600] bg-[#fff1d5] text-warn";
+}
+
 export function FieldsScreen() {
   const router = useRouter();
   const { draft, queue, current, recognizing, updateDraft, recognizeCurrent, reset } =
     useRegister();
   const [helpKey, setHelpKey] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [serverMessage, setServerMessage] = useState("");
 
   useEffect(() => {
     if (!draft) {
@@ -77,17 +98,30 @@ export function FieldsScreen() {
     void recognizeCurrent();
   }, [draft, recognizeCurrent, router]);
 
-  if (!draft) {
+  const amounts = useMemo(
+    () => (draft ? validateDraftAmounts(draft) : null),
+    [draft],
+  );
+
+  if (!draft || !amounts) {
     return null;
   }
 
   const receipt = draft;
   const progress = confirmedCount(receipt);
   const fieldsConfirmed = allFieldsConfirmed(receipt);
-  const gap = amountGap(receipt);
-  const net = calcNet(receipt);
+  const net = amounts.netAmount;
+  const suggestion = amounts.suggestions[0] ?? null;
+  const canGoNext =
+    !recognizing &&
+    receipt.recognized &&
+    fieldsConfirmed &&
+    receipt.confirmed &&
+    !amounts.blocksProceed &&
+    !checking;
 
   function patch(updater: (item: ReceiptDraft) => ReceiptDraft) {
+    setServerMessage("");
     updateDraft(updater);
   }
 
@@ -103,8 +137,8 @@ export function FieldsScreen() {
   }
 
   function setField(key: FieldKey, value: string) {
-    patch((item) =>
-      resetFieldConfirm(
+    patch((item) => {
+      const next = resetFieldConfirm(
         {
           ...item,
           values: { ...item.values, [key]: value },
@@ -114,8 +148,11 @@ export function FieldsScreen() {
           },
         },
         key,
-      ),
-    );
+      );
+      return moneyKeys.includes(key as MoneyKey)
+        ? invalidateDerivedAmounts(next, key as MoneyKey)
+        : next;
+    });
   }
 
   function setState(key: FieldKey, state: FieldState) {
@@ -126,10 +163,13 @@ export function FieldsScreen() {
       } else if (state === "zero") {
         values[key] = "0";
       }
-      return resetFieldConfirm(
+      const next = resetFieldConfirm(
         { ...item, values, states: { ...item.states, [key]: state } },
         key,
       );
+      return moneyKeys.includes(key as MoneyKey)
+        ? invalidateDerivedAmounts(next, key as MoneyKey)
+        : next;
     });
   }
 
@@ -155,7 +195,45 @@ export function FieldsScreen() {
     }
   }
 
+  async function runAmountCheck() {
+    setChecking(true);
+    setServerMessage("");
+    try {
+      const result = await validateReceiptAmounts(receipt);
+      setServerMessage(result.message);
+    } catch (caught) {
+      setServerMessage(
+        caught instanceof Error ? caught.message : "금액 검산을 서버에서 확인하지 못했습니다.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  async function goNext() {
+    if (!canGoNext) {
+      return;
+    }
+    setChecking(true);
+    setServerMessage("");
+    try {
+      const result = await validateReceiptAmounts(receipt);
+      if (result.blocksProceed) {
+        setServerMessage(result.message);
+        return;
+      }
+      router.push("/register/use");
+    } catch (caught) {
+      setServerMessage(
+        caught instanceof Error ? caught.message : "금액 검산을 서버에서 확인하지 못했습니다.",
+      );
+    } finally {
+      setChecking(false);
+    }
+  }
+
   const help = helpKey ? fieldHelp[helpKey] : null;
+  const displayMessage = serverMessage || amounts.message;
 
   return (
     <AppScreen
@@ -166,10 +244,7 @@ export function FieldsScreen() {
           <SecondaryButton onClick={goBack}>
             {current === 0 ? "이전" : "나가기"}
           </SecondaryButton>
-          <PrimaryButton
-            disabled={recognizing || !receipt.recognized || !(fieldsConfirmed && receipt.confirmed)}
-            onClick={() => router.push("/register/use")}
-          >
+          <PrimaryButton disabled={!canGoNext} onClick={() => void goNext()}>
             다음 · 사용 정보
           </PrimaryButton>
         </>
@@ -301,8 +376,11 @@ export function FieldsScreen() {
               value={receipt.tax}
               onChange={(event) =>
                 patch((item) =>
-                  resetFieldConfirm(
-                    { ...item, tax: event.target.value as ReceiptDraft["tax"] },
+                  invalidateDerivedAmounts(
+                    resetFieldConfirm(
+                      { ...item, tax: event.target.value as ReceiptDraft["tax"] },
+                      "tax",
+                    ),
                     "tax",
                   ),
                 )
@@ -338,34 +416,76 @@ export function FieldsScreen() {
             onCheck={setCheck}
           />
         ))}
-        {gap === null ? (
-          <div className="my-3 rounded-[7px] border-l-[3px] border-[#ac7600] bg-[#fff1d5] px-3 py-2.5 text-xs text-warn">
-            금액 항목이 미확인 상태입니다. 추정값으로 채우지 않고 재무팀에 전달합니다.
+        <label className="mt-3.5 flex items-start gap-2 text-[13px] font-semibold">
+          <input
+            type="checkbox"
+            className="mt-0.5"
+            checked={receipt.compositionComplete}
+            onChange={(event) =>
+              patch((item) =>
+                invalidateDerivedAmounts(
+                  {
+                    ...item,
+                    compositionComplete: event.target.checked,
+                    confirmed: false,
+                    final: false,
+                  },
+                  "composition",
+                ),
+              )
+            }
+          />
+          총 결제금액이 과세 공급가액, 면세 물품가액, 부가세로 빠짐없이 구성됩니다.
+        </label>
+        <button
+          type="button"
+          onClick={() => void runAmountCheck()}
+          disabled={checking || recognizing || !receipt.recognized}
+          className="mt-3 min-h-[42px] w-full rounded-[10px] border border-blue bg-white px-3 text-sm font-bold text-blue disabled:opacity-50"
+        >
+          {checking ? "검산 중..." : "자동 계산 및 검산"}
+        </button>
+        <div
+          className={`my-3 rounded-[7px] border-l-[3px] px-3 py-2.5 text-xs leading-relaxed ${resultTone(amounts.validationStatus)}`}
+        >
+          {displayMessage}
+        </div>
+        {suggestion ? (
+          <div className="mb-3 rounded-[10px] border border-[#b9c7d7] bg-[#f7f9fc] px-3 py-2.5 text-xs">
+            <p>
+              {suggestion.formula} 식으로 계산한 후보입니다. 원본 인식값은 바꾸지 않습니다.
+            </p>
+            <button
+              type="button"
+              className="mt-2 min-h-[38px] rounded-[8px] bg-blue px-3 font-bold text-white"
+              onClick={() =>
+                patch((item) => applyAmountSuggestion(item, suggestion))
+              }
+            >
+              계산값 적용
+            </button>
           </div>
-        ) : gap === 0 ? (
-          <div className="my-3 rounded-[7px] border-l-[3px] border-green bg-[#e3f0e7] px-3 py-2.5 text-xs text-green">
-            금액 구성 합계가 총 결제금액과 일치합니다.
-          </div>
-        ) : (
-          <div className="my-3 rounded-[7px] border-l-[3px] border-[#ac7600] bg-[#fff1d5] px-3 py-2.5 text-xs text-warn">
-            금액 구성 합계가 총 결제금액과 {formatAmount(Math.abs(gap))} 차이 납니다. 원본을
-            확인하거나 재무팀에 확인을 요청하세요.
-          </div>
-        )}
+        ) : null}
         <div className="mt-3 border-t border-line pt-2.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="flex items-center gap-1 text-muted">
               부가세 제외 금액 (자동 계산)
               <HelpButton label="부가세 제외 금액" onClick={() => setHelpKey("net")} />
             </span>
-            <b>{formatAmount(net)}</b>
+            <b>
+              {amounts.expenseStatus === "PROVISIONAL" ? "잠정 " : ""}
+              {formatAmount(net)}
+            </b>
           </div>
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="flex items-center gap-1 text-xs text-muted">
               비용처리 금액
               <HelpButton label="비용처리 금액" onClick={() => setHelpKey("cost")} />
             </span>
-            <span className="text-[22px] font-extrabold text-blue">{formatAmount(net)}</span>
+            <span className="text-[22px] font-extrabold text-blue">
+              {amounts.expenseStatus === "PROVISIONAL" ? "잠정 " : ""}
+              {formatAmount(net)}
+            </span>
           </div>
           <p className="mt-1 text-xs text-muted">자동 계산 · 총 결제금액 − 부가세</p>
         </div>
@@ -376,11 +496,14 @@ export function FieldsScreen() {
           type="checkbox"
           className="mt-0.5"
           checked={receipt.confirmed}
-          disabled={!fieldsConfirmed}
+          disabled={!fieldsConfirmed || amounts.blocksProceed}
           onChange={(event) =>
             patch((item) => ({
               ...item,
-              confirmed: event.target.checked && allFieldsConfirmed(item),
+              confirmed:
+                event.target.checked &&
+                allFieldsConfirmed(item) &&
+                !validateDraftAmounts(item).blocksProceed,
             }))
           }
         />
@@ -419,7 +542,8 @@ function FieldRow({
 }) {
   const money = moneyKeys.includes(fieldKey as (typeof moneyKeys)[number]);
   const state = draft.states[fieldKey] ?? "unknown";
-  const selectValue = state === "ai" ? "entered" : state;
+  const selectValue =
+    state === "ai" ? "entered" : state === "calculated" ? "calculated" : state;
 
   return (
     <div className="mt-3.5">
@@ -429,9 +553,14 @@ function FieldRow({
       >
         {label}
         <HelpButton label={label} onClick={onHelp} />
-        {state === "ai" ? (
+        {state === "ai" && !money ? (
           <span className="rounded bg-[#e4ecf8] px-1.5 py-0.5 text-[11px] font-bold text-blue">
             AI 초안
+          </span>
+        ) : null}
+        {money ? (
+          <span className="rounded bg-[#eef2f6] px-1.5 py-0.5 text-[11px] font-bold text-muted">
+            {amountSourceLabel(draft, fieldKey as MoneyKey)}
           </span>
         ) : null}
         <StatusTag checked={Boolean(draft.fieldChecks[fieldKey])} />
@@ -455,6 +584,7 @@ function FieldRow({
           className="min-h-[46px] w-[94px] shrink-0 rounded-[10px] border border-[#b9c7d7] bg-white px-1.5 text-xs"
         >
           <option value="entered">직접 입력</option>
+          {state === "calculated" ? <option value="calculated">자동 계산</option> : null}
           {money ? <option value="zero">0원 확인</option> : null}
           <option value="unknown">미확인</option>
           <option value="na">해당 없음</option>

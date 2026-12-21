@@ -20,6 +20,7 @@ export function createDraft(file: ReceiptDraft["file"] = null): ReceiptDraft {
     aiNote: "",
     note: "",
     confirmed: false,
+    compositionComplete: false,
     fieldChecks: {},
     purposeChecked: false,
     noteChecked: false,

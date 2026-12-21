@@ -9,8 +9,8 @@ import {
 } from "@/components/app-screen";
 import { useRegister } from "@/components/register/register-provider";
 import { StepBar } from "@/components/step-bar";
+import { validateDraftAmounts } from "@/lib/receipt/amounts";
 import {
-  calcNet,
   evidenceRequired,
   formatAmount,
   issueList,
@@ -46,7 +46,8 @@ export function ReviewScreen() {
 
   const receipt = draft;
   const issues = issueList(receipt);
-  const net = calcNet(receipt);
+  const amounts = validateDraftAmounts(receipt);
+  const net = amounts.netAmount;
 
   async function submit() {
     if (!reviewReady(receipt) || submitting) {
@@ -121,10 +122,17 @@ export function ReviewScreen() {
         <SummaryLine label="과세 물품 공급가액" value={shownValue(receipt, "supply")} />
         <SummaryLine label="면세 물품가액" value={shownValue(receipt, "exempt")} />
         <SummaryLine label="부가세" value={shownValue(receipt, "vat")} />
-        <SummaryLine label="부가세 제외 금액" value={formatAmount(net)} />
+        <SummaryLine
+          label="부가세 제외 금액"
+          value={`${amounts.expenseStatus === "PROVISIONAL" ? "잠정 " : ""}${formatAmount(net)}`}
+        />
+        <SummaryLine label="금액 검산" value={amounts.message} />
         <div className="mt-3 flex items-center justify-between border-t border-line pt-2.5">
           <b>비용처리 금액</b>
-          <span className="text-[22px] font-extrabold text-blue">{formatAmount(net)}</span>
+          <span className="text-[22px] font-extrabold text-blue">
+            {amounts.expenseStatus === "PROVISIONAL" ? "잠정 " : ""}
+            {formatAmount(net)}
+          </span>
         </div>
       </section>
 
