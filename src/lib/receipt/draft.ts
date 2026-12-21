@@ -46,3 +46,17 @@ export function fileFromInput(file: File): ReceiptFile {
     file,
   };
 }
+
+export function fileFromBase64(image: {
+  mimeType: string;
+  name: string;
+  base64: string;
+}): ReceiptFile {
+  const binary = atob(image.base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const file = new File([bytes], image.name, { type: image.mimeType || "image/jpeg" });
+  return fileFromInput(file);
+}

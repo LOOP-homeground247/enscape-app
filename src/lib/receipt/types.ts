@@ -81,6 +81,16 @@ export type RecognitionResult = {
   states: FieldStates;
 };
 
+export type RecognitionImage = {
+  mimeType: string;
+  name: string;
+  base64: string;
+};
+
+export type RecognitionItem = RecognitionResult & {
+  image?: RecognitionImage | null;
+};
+
 export const docTypes = [
   "미확인",
   "카드매출전표",

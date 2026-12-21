@@ -238,7 +238,7 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 
 ### `POST /api/receipts/recognize`
 
-영수증 사진 한 장을 보내 초안 값을 받습니다. 전표 값과 직원 이름은 보내지 않습니다.
+영수증 사진 한 장을 보내 초안 값을 받습니다. 전표 값과 직원 이름은 보내지 않습니다. 서버는 LLM으로 사진 속 영수증을 찾고, 여러 장이면 장마다 나눠 읽습니다.
 
 요청: `multipart/form-data`
 
@@ -251,28 +251,45 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 
 ```json
 {
-  "doc": "카드매출전표",
-  "tax": "taxable",
-  "aiNote": "",
-  "values": {
-    "biz": "312-00-04175",
-    "merchant": "가람한식당",
-    "date": "2026-12-16",
-    "approval": "30418826",
-    "total": 66000,
-    "supply": 60000,
-    "exempt": 0,
-    "vat": 6000
-  },
-  "states": {
-    "biz": "ai",
-    "merchant": "ai",
-    "date": "ai",
-    "approval": "ai",
-    "total": "ai",
-    "supply": "ai",
-    "exempt": "ai",
-    "vat": "ai"
+  "items": [
+    {
+      "doc": "카드매출전표",
+      "tax": "taxable",
+      "aiNote": "",
+      "values": {
+        "biz": "312-00-04175",
+        "merchant": "가람한식당",
+        "date": "2026-12-16",
+        "approval": "30418826",
+        "total": 66000,
+        "supply": 60000,
+        "exempt": 0,
+        "vat": 6000
+      },
+      "states": {
+        "biz": "ai",
+        "merchant": "ai",
+        "date": "ai",
+        "approval": "ai",
+        "total": "ai",
+        "supply": "ai",
+        "exempt": "ai",
+        "vat": "ai"
+      },
+      "image": null
+    }
+  ]
+}
+```
+
+한 사진에 영수증이 여러 장이면 `items`가 여러 건이고, 각 항목의 `image`에 잘라 낸 원본이 들어갑니다.
+
+```json
+{
+  "image": {
+    "mimeType": "image/jpeg",
+    "name": "receipt-1.jpg",
+    "base64": "/9j/4AAQSkZJRgABAQ..."
   }
 }
 ```
@@ -284,6 +301,8 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 - `doc`은 `미확인`, `카드매출전표`, `현금영수증`, `세금계산서/계산서`, `카드사 이용확인서`, `거래명세표`, `주문내역`, `간이영수증`, `해외 영수증`, `기타` 중 하나입니다.
 - `tax`는 `unknown`, `taxable`, `exempt`, `mixed`, `foreign` 중 하나입니다.
 - `aiNote`는 손글씨 비고 초안입니다. 계정과목이나 금액에 자동 반영하지 않습니다.
+- 사진에 영수증이 한 장이면 `items`는 1건이고 앱은 올린 원본을 그대로 씁니다.
+- 사진에 영수증이 여러 장이면 앱은 `items` 수만큼 등록 건을 만들고, 잘린 그림을 각 건의 원본으로 씁니다.
 - 인식에 실패하면 `503 OCR_UNAVAILABLE`을 반환합니다. 앱은 빈 초안으로 항목 확인 화면을 엽니다.
 
 서버는 요청한 OCR 모델로 영수증을 읽고, 읽은 항목만 초안에 채웁니다. 앱은 Gemini를 기본으로 사용합니다.

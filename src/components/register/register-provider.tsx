@@ -15,8 +15,13 @@ import {
   submitReceipt,
   type OcrModel,
 } from "@/lib/api/receipts";
-import { createDraft, fileFromInput } from "@/lib/receipt/draft";
-import { fieldKeys, type ReceiptDraft, type SubmittedReceipt } from "@/lib/receipt/types";
+import { createDraft, fileFromBase64, fileFromInput } from "@/lib/receipt/draft";
+import {
+  fieldKeys,
+  type ReceiptDraft,
+  type RecognitionItem,
+  type SubmittedReceipt,
+} from "@/lib/receipt/types";
 
 type RegisterContextValue = {
   queue: ReceiptDraft[];
@@ -36,6 +41,28 @@ type RegisterContextValue = {
 };
 
 const RegisterContext = createContext<RegisterContextValue | null>(null);
+
+function applyRecognition(draft: ReceiptDraft, result: RecognitionItem): ReceiptDraft {
+  const values = { ...draft.values };
+  for (const key of fieldKeys) {
+    const next = result.values[key];
+    if (next !== null && next !== undefined && next !== "") {
+      values[key] = String(next);
+    }
+  }
+  const file = result.image?.base64 ? fileFromBase64(result.image) : draft.file;
+  return {
+    ...draft,
+    file,
+    values,
+    states: { ...draft.states, ...result.states },
+    doc: result.doc || draft.doc,
+    tax: result.tax,
+    aiNote: result.aiNote,
+    note: draft.note || result.aiNote,
+    recognized: true,
+  };
+}
 
 function isGeminiModel(model: OcrModel) {
   return /gemini/i.test(`${model.id} ${model.name} ${model.provider}`);
@@ -134,43 +161,46 @@ export function RegisterProvider({ children }: { children: ReactNode }) {
         }
         const run = (async () => {
           setRecognizing(true);
-          let result;
+          let results: RecognitionItem[];
           try {
-            result = await recognizeReceipt(target.file, selectedModelRef.current || undefined);
+            results = await recognizeReceipt(target.file, selectedModelRef.current || undefined);
           } catch {
-            result = {
-              doc: "미확인" as const,
-              tax: "unknown" as const,
-              aiNote: "",
-              values: {},
-              states: {},
-            };
+            results = [
+              {
+                doc: "미확인",
+                tax: "unknown",
+                aiNote: "",
+                values: {},
+                states: {},
+              },
+            ];
           }
           recognizedIds.current.add(target.id);
-          setQueue((prev) =>
-            prev.map((item) => {
-              if (item.id !== target.id) {
-                return item;
-              }
-              const values = { ...item.values };
-              for (const key of fieldKeys) {
-                const next = result.values[key];
-                if (next !== null && next !== undefined && next !== "") {
-                  values[key] = String(next);
-                }
-              }
-              return {
-                ...item,
-                values,
-                states: { ...item.states, ...result.states },
-                doc: result.doc || item.doc,
-                tax: result.tax,
-                aiNote: result.aiNote,
-                note: item.note || result.aiNote,
-                recognized: true,
-              };
-            }),
-          );
+          setQueue((prev) => {
+            const index = prev.findIndex((item) => item.id === target.id);
+            if (index < 0) {
+              return prev;
+            }
+            const source = prev[index];
+            if (results.length <= 1) {
+              const next = [...prev];
+              next[index] = applyRecognition(source, results[0]);
+              return next;
+            }
+            const split = results.map((result, resultIndex) => {
+              const draft =
+                resultIndex === 0
+                  ? source
+                  : createDraft(result.image?.base64 ? fileFromBase64(result.image) : source.file);
+              const applied = applyRecognition(draft, result);
+              recognizedIds.current.add(applied.id);
+              return applied;
+            });
+            if (source.file && !split.some((item) => item.file?.url === source.file?.url)) {
+              URL.revokeObjectURL(source.file.url);
+            }
+            return [...prev.slice(0, index), ...split, ...prev.slice(index + 1)];
+          });
         })();
         inflight.current = run;
         try {

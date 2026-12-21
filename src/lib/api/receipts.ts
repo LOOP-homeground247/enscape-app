@@ -8,6 +8,7 @@ import { calcNet } from "@/lib/receipt/rules";
 import type {
   ReceiptDraft,
   ReceiptFile,
+  RecognitionItem,
   RecognitionResult,
   SubmittedReceipt,
 } from "@/lib/receipt/types";
@@ -125,12 +126,23 @@ export async function listOcrModels() {
   return body.items;
 }
 
+function asRecognitionItem(value: RecognitionItem | RecognitionResult): RecognitionItem {
+  return {
+    doc: value.doc || "미확인",
+    tax: value.tax || "unknown",
+    aiNote: value.aiNote || "",
+    values: value.values ?? {},
+    states: value.states ?? {},
+    image: "image" in value ? value.image : null,
+  };
+}
+
 export async function recognizeReceipt(
   file: ReceiptFile | null,
   model?: string,
-): Promise<RecognitionResult> {
+): Promise<RecognitionItem[]> {
   if (!file) {
-    return emptyRecognition;
+    return [emptyRecognition];
   }
   const form = new FormData();
   form.append("file", await toFile(file));
@@ -142,10 +154,19 @@ export async function recognizeReceipt(
       method: "POST",
       body: form,
     });
-    return await readJson<RecognitionResult>(response);
+    const body = await readJson<RecognitionItem[] | { items?: RecognitionItem[] } | RecognitionResult>(
+      response,
+    );
+    if (Array.isArray(body)) {
+      return body.length ? body.map(asRecognitionItem) : [emptyRecognition];
+    }
+    if (body && typeof body === "object" && "items" in body && Array.isArray(body.items)) {
+      return body.items.length ? body.items.map(asRecognitionItem) : [emptyRecognition];
+    }
+    return [asRecognitionItem(body as RecognitionResult)];
   } catch (error) {
     if (error instanceof ApiRequestError && error.code === "OCR_UNAVAILABLE") {
-      return emptyRecognition;
+      return [emptyRecognition];
     }
     throw error;
   }

@@ -87,7 +87,7 @@ export function CaptureScreen() {
         <p className="mt-2 mb-3 text-xs text-muted">
           영수증 네 모서리와 글씨가 선명하게 보이도록 촬영해 주세요.
           <br />
-          여러 거래는 한 장씩 촬영하거나 각각의 사진을 선택하세요.
+          한 사진에 영수증이 여러 장이면 자동 입력 때 장마다 나눕니다.
         </p>
         <div className="flex justify-center gap-2">
           <button
@@ -154,7 +154,7 @@ export function CaptureScreen() {
       </div>
 
       <div className="my-3 rounded-[7px] border-l-[3px] border-blue bg-[#e7edf7] px-3 py-2.5 text-xs leading-relaxed text-[#27446e]">
-        자동 입력을 누르면 영수증을 읽습니다. 인식 결과를 원본과 비교해 각각 확인해 주세요. 카드번호는 등록 항목에서 제외됩니다.
+        자동 입력을 누르면 영수증을 읽습니다. 한 사진에 여러 장이 있으면 장마다 나눠 등록합니다. 인식 결과를 원본과 비교해 각각 확인해 주세요. 카드번호는 등록 항목에서 제외됩니다.
       </div>
 
       {busy ? (
