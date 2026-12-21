@@ -56,7 +56,12 @@ export function LoginScreen() {
         </p>
       </div>
 
-      <form id="login-form" onSubmit={onSubmit} className="rounded-[18px] border border-[#dce4ed] bg-white/70 p-4">
+      <form
+        id="login-form"
+        method="post"
+        onSubmit={onSubmit}
+        className="rounded-[18px] border border-[#dce4ed] bg-white/70 p-4"
+      >
         <AuthField
           id="username"
           label="아이디"

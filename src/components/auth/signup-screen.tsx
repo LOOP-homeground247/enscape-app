@@ -1,23 +1,32 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AppScreen, PrimaryButton, SecondaryButton } from "@/components/app-screen";
 import { AuthField, AuthSelect } from "@/components/auth/auth-field";
 import { useAuth } from "@/components/auth/auth-provider";
-import { AuthRequestError, signup } from "@/lib/api/auth";
-import { departments } from "@/lib/auth/departments";
+import { AuthRequestError, listDepartments, signup } from "@/lib/api/auth";
 
 export function SignupScreen() {
   const router = useRouter();
   const { refresh } = useAuth();
+  const [departments, setDepartments] = useState<{ id: string; name: string }[]>([]);
   const [department, setDepartment] = useState("");
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    listDepartments()
+      .then(setDepartments)
+      .catch(() => {
+        setDepartments([]);
+        setError("부서 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      });
+  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,7 +56,7 @@ export function SignupScreen() {
           <SecondaryButton type="button" onClick={() => router.push("/login")}>
             로그인
           </SecondaryButton>
-          <PrimaryButton type="submit" form="signup-form" disabled={pending}>
+          <PrimaryButton type="submit" form="signup-form" disabled={pending || !departments.length}>
             {pending ? "가입 중" : "회원가입"}
           </PrimaryButton>
         </>
@@ -60,7 +69,12 @@ export function SignupScreen() {
         </p>
       </div>
 
-      <form id="signup-form" onSubmit={onSubmit} className="rounded-[18px] border border-[#dce4ed] bg-white/70 p-4">
+      <form
+        id="signup-form"
+        method="post"
+        onSubmit={onSubmit}
+        className="rounded-[18px] border border-[#dce4ed] bg-white/70 p-4"
+      >
         <AuthSelect
           id="department"
           label="부서"
@@ -69,7 +83,9 @@ export function SignupScreen() {
         >
           <option value="">부서를 선택하세요</option>
           {departments.map((item) => (
-            <option key={item}>{item}</option>
+            <option key={item.id} value={item.name}>
+              {item.name}
+            </option>
           ))}
         </AuthSelect>
         <AuthField

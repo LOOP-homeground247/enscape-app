@@ -51,7 +51,7 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 
 ```json
 {
-  "department": "기술팀",
+  "department": "시스템개발팀",
   "name": "홍길동",
   "username": "hong",
   "password": "receipt123"
@@ -60,7 +60,7 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 
 | 필드 | 규칙 |
 | --- | --- |
-| `department` | 필수. 앞뒤 공백을 제거한 뒤 1자 이상 |
+| `department` | 필수. 앞뒤 공백을 제거한 뒤 `GET /api/departments` 목록에 있는 부서명 |
 | `name` | 필수. 앞뒤 공백을 제거한 뒤 1자 이상 |
 | `username` | 필수. 영문 소문자, 숫자, `_`만 허용. 3~20자 |
 | `password` | 필수. 8자 이상 |
@@ -77,7 +77,7 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
     "username": "hong",
     "name": "홍길동",
     "role": "일반 사원",
-    "department": "기술팀"
+    "department": "시스템개발팀"
   }
 }
 ```
@@ -136,15 +136,15 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
   "username": "hong",
   "name": "홍길동",
   "role": "일반 사원",
-  "department": "기술팀"
+  "department": "시스템개발팀"
 }
 ```
 
-## 사원 검색
+## 부서 목록
 
-### `GET /api/employees?query=`
+### `GET /api/departments`
 
-사내 동반자 검색에 사용합니다. `query`는 이름 또는 부서입니다. 빈 문자열이면 빈 목록을 반환합니다.
+회원가입 화면의 부서 선택에 사용합니다. 로그인 없이 호출할 수 있습니다. 서버는 조직도 부서 데이터를 내려 주며, 회사 루트인 `(주)인스케이프`는 포함하지 않습니다.
 
 응답:
 
@@ -152,9 +152,28 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 {
   "items": [
     {
-      "id": "emp_001",
+      "id": "69",
+      "name": "시스템개발팀"
+    }
+  ]
+}
+```
+
+## 사원 검색
+
+### `GET /api/employees?query=`
+
+사내 동반자 검색에 사용합니다. `query`는 이름 또는 부서입니다. 빈 문자열이면 빈 목록을 반환합니다. 서버는 조직도 사원 데이터를 검색합니다.
+
+응답:
+
+```json
+{
+  "items": [
+    {
+      "id": "emp_69_1",
       "name": "김민수",
-      "department": "기술팀"
+      "department": "시스템개발팀"
     }
   ]
 }
@@ -166,7 +185,7 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 
 ### `GET /api/projects`
 
-사용 정보 화면의 프로젝트 선택에 사용합니다. 최근에 선택한 프로젝트를 앞에 두는 정렬은 서버가 제공할 수 있습니다.
+사용 정보 화면의 프로젝트 선택에 사용합니다. 서버는 프로젝트 목록을 `id`와 `name`으로 내려 줍니다. `id`는 프로젝트 번호, `name`은 프로젝트명입니다.
 
 응답:
 
@@ -174,20 +193,18 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 {
   "items": [
     {
-      "id": "common",
-      "name": "공통 업무"
+      "id": "CSP2609007",
+      "name": "LGES NFF FDC Data 생성 및 PC 부하 모니터링 개발"
     }
   ]
 }
 ```
 
-ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `name`만 노출합니다.
-
 ## 비용 계정
 
 ### `GET /api/expense-categories`
 
-계정과목과 세부계정, 쉬운 설명을 제공합니다. 문구는 재무팀이 수정할 수 있도록 코드에 고정하지 않고 이 응답을 기준으로 표시합니다.
+계정과목과 세부계정을 제공합니다. 목록은 서버의 계정 데이터를 기준으로 하며, 세부계정이 없는 계정은 `subs`가 빈 배열입니다.
 
 응답:
 
@@ -195,17 +212,14 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 {
   "items": [
     {
-      "account": "복리후생비",
+      "account": "부가세대급금",
+      "subs": []
+    },
+    {
+      "account": "(판)복리후생비",
       "subs": [
-        {
-          "name": "식대",
-          "easy": "동료와 식사",
-          "short": "회사 사람끼리 먹은 식사",
-          "mean": "회사 사람끼리 먹은 식사 비용입니다.",
-          "examples": ["동료와 점심을 먹었을 때"],
-          "caution": "회사 밖 사람이 함께했다면 「거래처와 식사」를 먼저 봐 주세요.",
-          "keywords": ["점심", "식사"]
-        }
+        { "name": "조식대" },
+        { "name": "중식대" }
       ]
     }
   ]
@@ -347,8 +361,8 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
     "exempt": "zero",
     "vat": "entered"
   },
-  "account": "복리후생비",
-  "sub": "식대",
+  "account": "(판)복리후생비",
+  "sub": "중식대",
   "project": "공통 업무",
   "people": [
     {
@@ -398,7 +412,7 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
       "id": "rcpt_001",
       "merchant": "가람한식당",
       "date": "2026-12-16",
-      "sub": "식대",
+      "sub": "중식대",
       "total": 66000,
       "status": "검증 대기",
       "submittedAt": "2026-12-19T06:00:00.000Z"
@@ -413,6 +427,7 @@ ERP의 `GET /projects/search`를 서버가 감싸는 경우, 앱에는 `id`와 `
 
 | 화면 | 호출 |
 | --- | --- |
+| 회원가입 부서 선택 | `GET /api/departments` |
 | 회원가입 | `POST /api/auth/signup` |
 | 로그인 | `POST /api/auth/login` |
 | 로그아웃 | `POST /api/auth/logout` |

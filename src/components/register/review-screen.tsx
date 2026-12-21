@@ -139,7 +139,10 @@ export function ReviewScreen() {
             수정
           </button>
         </div>
-        <SummaryLine label="사용 목적" value={`${receipt.account} / ${receipt.sub}`} />
+        <SummaryLine
+          label="사용 목적"
+          value={receipt.sub ? `${receipt.account} / ${receipt.sub}` : receipt.account}
+        />
         <SummaryLine label="프로젝트" value={receipt.project} />
         <SummaryLine label="동반 인원" value={`${receipt.people.length}명 (본인 제외)`} />
         <div className="rounded-[10px] bg-[#edf2f9] px-2.5 py-2">

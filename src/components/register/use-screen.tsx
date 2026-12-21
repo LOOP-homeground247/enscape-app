@@ -53,12 +53,30 @@ export function UseScreen() {
   }, [draft, router]);
 
   useEffect(() => {
-    listProjects().then(setProjects);
-    listExpenseCategories().then(setCategories);
+    listProjects()
+      .then(setProjects)
+      .catch(() => setProjects([]));
+    listExpenseCategories()
+      .then(setCategories)
+      .catch(() => setCategories([]));
   }, []);
 
   useEffect(() => {
-    searchEmployees(query).then(setEmployees);
+    let cancelled = false;
+    searchEmployees(query)
+      .then((items) => {
+        if (!cancelled) {
+          setEmployees(items);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEmployees([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [query]);
 
   const recommendation = useMemo(
@@ -66,7 +84,7 @@ export function UseScreen() {
       draft
         ? recommendPurpose(draft.values.merchant, draft.purposeText)
         : null,
-    [draft],
+    [draft, categories],
   );
 
   if (!draft || !recommendation) {
@@ -75,8 +93,11 @@ export function UseScreen() {
 
   const receipt = draft;
   const guide = findGuide(receipt.account, receipt.sub);
-  const subs =
-    categories.find((category) => category.account === receipt.account)?.subs ?? [];
+  const selectedCategory = categories.find(
+    (category) => category.account === receipt.account,
+  );
+  const subs = selectedCategory?.subs ?? [];
+  const requiresSub = selectedCategory ? selectedCategory.subs.length > 0 : true;
   const forcedEvidence = evidenceNeeded(receipt);
   const needsEvidence = evidenceRequired(receipt);
   const rule = evidenceRules[receipt.doc];
@@ -104,7 +125,7 @@ export function UseScreen() {
   function openAccountHelp(account: string, sub: string) {
     const data = findGuide(account, sub);
     setHelp({
-      title: `${data?.easy ?? sub} · ${account} > ${sub}`,
+      title: sub ? `${data?.easy ?? sub} · ${account} > ${sub}` : account,
       body: data ? (
         <div className="space-y-3">
           <p className="font-bold">{data.mean}</p>
@@ -359,7 +380,7 @@ export function UseScreen() {
           <h3 className="text-[15px] font-bold">사용 목적 찾기</h3>
           <input
             aria-label="사용 목적 또는 계정 검색"
-            placeholder="예: 커피, 식대, 택시"
+            placeholder="예: 택시, 중식대, 사무용품"
             value={receipt.purposeQuery}
             onChange={(event) =>
               updateDraft((item) => ({ ...item, purposeQuery: event.target.value }))
@@ -384,7 +405,7 @@ export function UseScreen() {
                   >
                     <b className="block">{pair.guide.easy}</b>
                     <small className="text-xs text-muted">
-                      {pair.account} › {pair.sub}
+                      {pair.sub ? `${pair.account} › ${pair.sub}` : pair.account}
                     </small>
                   </button>
                   <HelpButton
@@ -459,11 +480,12 @@ export function UseScreen() {
             label="세부계정"
             onClick={() => setHelp({ title: fieldHelp.sub[0], body: <p>{fieldHelp.sub[1]}</p> })}
           />
-          <span className="text-blue">*</span>
+          {requiresSub ? <span className="text-blue">*</span> : null}
         </label>
         <select
           id="sub"
           value={receipt.sub}
+          disabled={!selectedCategory || !requiresSub}
           onChange={(event) =>
             patch((item) => ({
               ...item,
@@ -471,9 +493,9 @@ export function UseScreen() {
               purposeChecked: false,
             }))
           }
-          className="min-h-[46px] w-full rounded-[10px] border border-[#b9c7d7] bg-white px-3"
+          className="min-h-[46px] w-full rounded-[10px] border border-[#b9c7d7] bg-white px-3 disabled:bg-[#eef2f6]"
         >
-          <option value="">세부계정 선택</option>
+          <option value="">{requiresSub ? "세부계정 선택" : "세부계정 없음"}</option>
           {subs.map((sub) => (
             <option key={sub.name}>{sub.name}</option>
           ))}
@@ -491,7 +513,7 @@ export function UseScreen() {
           </div>
         ) : null}
         {receipt.people.some((person) => person.type === "외부") &&
-        receipt.account === "복리후생비" ? (
+        receipt.account.includes("복리후생비") ? (
           <div className="my-3 rounded-[7px] border-l-[3px] border-[#ac7600] bg-[#fff1d5] px-3 py-2.5 text-xs text-warn">
             외부 동반자가 등록되어 있습니다. 거래처 관련 지출인지 한 번 더 확인하세요. 실제
             사용 목적에 따라 기존 계정을 유지하거나 변경할 수 있습니다.
@@ -515,13 +537,16 @@ export function UseScreen() {
               updateDraft((item) => ({
                 ...item,
                 purposeChecked:
-                  event.target.checked && Boolean(item.account && item.sub),
+                  event.target.checked &&
+                  Boolean(item.account && (!requiresSub || item.sub)),
                 useChecked: false,
                 final: false,
               }))
             }
           />
-          선택된 계정과목 및 세부계정을 확인했습니다.
+          {requiresSub
+            ? "선택된 계정과목 및 세부계정을 확인했습니다."
+            : "선택된 계정과목을 확인했습니다."}
         </label>
       </section>
 

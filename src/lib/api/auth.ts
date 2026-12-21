@@ -26,6 +26,15 @@ async function postAuth(path: string, body: Record<string, string>) {
   return result;
 }
 
+export async function listDepartments() {
+  const response = await fetch("/api/departments", { credentials: "include" });
+  if (!response.ok) {
+    await parseApiError(response);
+  }
+  const body = (await response.json()) as { items: { id: string; name: string }[] };
+  return body.items;
+}
+
 export async function signup(input: {
   department: string;
   name: string;

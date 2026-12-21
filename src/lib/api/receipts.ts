@@ -1,6 +1,7 @@
 import { apiFetch, ApiRequestError } from "@/lib/api/client";
 import { fetchMe } from "@/lib/api/auth";
 import {
+  makeGuide,
   replaceExpenseCategories,
   type ExpenseCategory,
 } from "@/lib/receipt/catalog";
@@ -26,12 +27,6 @@ type Project = {
 
 type ApiExpenseSub = {
   name: string;
-  easy: string;
-  short: string;
-  mean: string;
-  examples: string[];
-  caution: string;
-  keywords: string[];
 };
 
 type ApiExpenseCategory = {
@@ -76,14 +71,7 @@ function toExpenseCategory(item: ApiExpenseCategory): ExpenseCategory {
     account: item.account,
     subs: item.subs.map((sub) => ({
       name: sub.name,
-      guide: {
-        easy: sub.easy,
-        short: sub.short,
-        mean: sub.mean,
-        examples: sub.examples,
-        caution: sub.caution,
-        keywords: sub.keywords,
-      },
+      guide: makeGuide(item.account, sub.name),
     })),
   };
 }

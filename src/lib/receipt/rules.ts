@@ -1,4 +1,4 @@
-import { fieldDefs } from "./catalog";
+import { accountRequiresSub, fieldDefs } from "./catalog";
 import {
   moneyKeys,
   recognitionKeys,
@@ -189,7 +189,7 @@ export function fieldsReady(draft: ReceiptDraft) {
 export function canProceedUse(draft: ReceiptDraft) {
   return Boolean(
     draft.account &&
-      draft.sub &&
+      (!accountRequiresSub(draft.account) || draft.sub) &&
       draft.purposeChecked &&
       draft.project &&
       (!draft.aiNote || draft.noteChecked) &&

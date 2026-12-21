@@ -11,6 +11,7 @@ const nextConfig: NextConfig = {
     "*.ngrok-free.dev",
     "*.ngrok-free.app",
     "*.ngrok.io",
+    "*.trycloudflare.com",
     ...extraDevOrigins,
   ],
   cacheComponents: true,
