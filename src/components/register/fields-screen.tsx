@@ -10,7 +10,6 @@ import {
 import { HelpButton, HelpDialog } from "@/components/help-dialog";
 import { useRegister } from "@/components/register/register-provider";
 import { StepBar } from "@/components/step-bar";
-import { validateReceiptAmounts } from "@/lib/api/receipts";
 import { fieldDefs, fieldHelp } from "@/lib/receipt/catalog";
 import {
   amountSourceLabel,
@@ -87,7 +86,6 @@ export function FieldsScreen() {
   const { draft, queue, current, recognizing, updateDraft, recognizeCurrent, reset } =
     useRegister();
   const [helpKey, setHelpKey] = useState<string | null>(null);
-  const [checking, setChecking] = useState(false);
   const [serverMessage, setServerMessage] = useState("");
 
   useEffect(() => {
@@ -117,8 +115,7 @@ export function FieldsScreen() {
     receipt.recognized &&
     fieldsConfirmed &&
     receipt.confirmed &&
-    !amounts.blocksProceed &&
-    !checking;
+    !amounts.blocksProceed;
 
   function patch(updater: (item: ReceiptDraft) => ReceiptDraft) {
     setServerMessage("");
@@ -195,41 +192,20 @@ export function FieldsScreen() {
     }
   }
 
-  async function runAmountCheck() {
-    setChecking(true);
-    setServerMessage("");
-    try {
-      const result = await validateReceiptAmounts(receipt);
-      setServerMessage(result.message);
-    } catch (caught) {
-      setServerMessage(
-        caught instanceof Error ? caught.message : "금액 검산을 서버에서 확인하지 못했습니다.",
-      );
-    } finally {
-      setChecking(false);
-    }
+  function runAmountCheck() {
+    setServerMessage(validateDraftAmounts(receipt).message);
   }
 
-  async function goNext() {
+  function goNext() {
     if (!canGoNext) {
       return;
     }
-    setChecking(true);
-    setServerMessage("");
-    try {
-      const result = await validateReceiptAmounts(receipt);
-      if (result.blocksProceed) {
-        setServerMessage(result.message);
-        return;
-      }
-      router.push("/register/use");
-    } catch (caught) {
-      setServerMessage(
-        caught instanceof Error ? caught.message : "금액 검산을 서버에서 확인하지 못했습니다.",
-      );
-    } finally {
-      setChecking(false);
+    const result = validateDraftAmounts(receipt);
+    if (result.blocksProceed) {
+      setServerMessage(result.message);
+      return;
     }
+    router.push("/register/use");
   }
 
   const help = helpKey ? fieldHelp[helpKey] : null;
@@ -244,7 +220,7 @@ export function FieldsScreen() {
           <SecondaryButton onClick={goBack}>
             {current === 0 ? "이전" : "나가기"}
           </SecondaryButton>
-          <PrimaryButton disabled={!canGoNext} onClick={() => void goNext()}>
+          <PrimaryButton disabled={!canGoNext} onClick={goNext}>
             다음 · 사용 정보
           </PrimaryButton>
         </>
@@ -439,11 +415,11 @@ export function FieldsScreen() {
         </label>
         <button
           type="button"
-          onClick={() => void runAmountCheck()}
-          disabled={checking || recognizing || !receipt.recognized}
+          onClick={runAmountCheck}
+          disabled={recognizing || !receipt.recognized}
           className="mt-3 min-h-[42px] w-full rounded-[10px] border border-blue bg-white px-3 text-sm font-bold text-blue disabled:opacity-50"
         >
-          {checking ? "검산 중..." : "자동 계산 및 검산"}
+          자동 계산 및 검산
         </button>
         <div
           className={`my-3 rounded-[7px] border-l-[3px] px-3 py-2.5 text-xs leading-relaxed ${resultTone(amounts.validationStatus)}`}

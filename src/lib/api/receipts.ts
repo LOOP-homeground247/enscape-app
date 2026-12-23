@@ -6,7 +6,7 @@ import {
   type ExpenseCategory,
 } from "@/lib/receipt/catalog";
 import {
-  amountInputFromDraft,
+  validateDraftAmounts,
   type AmountCheckResult,
 } from "@/lib/receipt/amounts";
 import { calcNet } from "@/lib/receipt/rules";
@@ -223,12 +223,7 @@ export async function submitReceipt(draft: ReceiptDraft): Promise<SubmittedRecei
 export async function validateReceiptAmounts(
   draft: ReceiptDraft,
 ): Promise<AmountCheckResult> {
-  const response = await apiFetch("/api/receipts/validate-amounts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(amountInputFromDraft(draft)),
-  });
-  return readJson<AmountCheckResult>(response);
+  return validateDraftAmounts(draft);
 }
 
 export function netAmountOf(draft: ReceiptDraft) {

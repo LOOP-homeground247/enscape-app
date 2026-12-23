@@ -1,6 +1,6 @@
 # 영수짝 모바일 API 명세
 
-모바일 앱이 서버에 요청할 API입니다. 앱은 `/api`로 요청하고, Next.js가 `BACKEND_URL`의 백엔드로 프록시합니다. 영수증 인식은 기본 OCR 모델인 Gemini로 수행합니다.
+모바일 앱이 호출하는 API입니다. 대부분 `/api` 요청은 Next.js가 `BACKEND_URL`의 백엔드로 프록시합니다. 금액 검산 `POST /api/receipts/validate-amounts`는 Next.js가 직접 처리합니다. 영수증 인식은 기본 OCR 모델인 Gemini로 수행합니다.
 
 기준 화면은 모바일 영수증 등록 흐름입니다. 재무팀 웹 화면용 API는 포함하지 않습니다.
 
@@ -325,7 +325,7 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 
 ### `POST /api/receipts/validate-amounts`
 
-항목 확인 화면과 제출 전에 총 결제금액, 과세 공급가액, 면세 물품가액, 부가세를 규칙으로 검산합니다. LLM은 호출하지 않습니다. 원본 인식값은 바꾸지 않고 계산 후보와 결과만 반환합니다.
+항목 확인 화면에서 총 결제금액, 과세 공급가액, 면세 물품가액, 부가세를 규칙으로 검산합니다. Next.js가 처리하며 백엔드와 LLM은 호출하지 않습니다. 원본 인식값은 바꾸지 않고 계산 후보와 결과만 반환합니다. 항목 확인 화면은 같은 규칙을 화면에서도 바로 계산합니다.
 
 요청:
 
@@ -502,7 +502,7 @@ JWT는 HS256으로 서명합니다. 비밀키는 환경 변수 `JWT_SECRET`입�
 | 내 영수증 | `GET /api/receipts` |
 | 촬영 화면 기본 모델 확인 | `GET /api/ocr/models` |
 | 촬영 후 항목 확인 | `POST /api/receipts/recognize` |
-| 항목 확인 금액 검산 | `POST /api/receipts/validate-amounts` |
+| 항목 확인 금액 검산 | Next.js `POST /api/receipts/validate-amounts` |
 | 동반 인원 검색 | `GET /api/employees` |
 | 프로젝트 선택 | `GET /api/projects` |
 | 계정 선택 | `GET /api/expense-categories` |
